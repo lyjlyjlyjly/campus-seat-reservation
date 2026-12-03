@@ -39,3 +39,11 @@
 - 运行 python -m pytest tests/m1/test_router.py。
 - 创建 PR 后记录 GitHub CI；G1 PR 在 main 上验证 503 fallback，G2 PR #25 在合并基线提供共享认证后验证 401 分支。
 - 不执行或声称完成人工跨组评审；G2 认证公共契约仍由 G3/项目负责人评审。
+
+## 实际结果
+
+- 本地未运行 pytest；按仓库策略由 PR CI 执行。
+- git diff --check、python scripts/check_notes.py、python scripts/check_git_policy.py --base origin/main --head HEAD 与实际 pre-push hook 均通过。
+- PR #26：[test(m1): 兼容共享认证接入前后的拒绝响应](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/26)，测试提交为 4696723，尚待人工评审。
+- GitHub CI run 47085688848（PR）与 47085607852（push）均通过。当前 main 上验证 503 fallback；共享认证可用时的 401 路径由 LOCAL-012 PR #25 合并基线的 CI 验证。
+- PR #25 当前仍因原 M1 断言失败；须待本 G1 PR 评审、合并后重新运行其 CI。
