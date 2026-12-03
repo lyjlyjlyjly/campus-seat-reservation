@@ -1,17 +1,38 @@
 """M1 预约 HTTP 入口，由 app.main 挂载到 /m1。"""
 
-from datetime import datetime
+from datetime import date, datetime, timezone
 from importlib import import_module
+import os
 import sqlite3
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field
 
+from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
-from app.m1 import reservations
+from app.m1 import attendance, maintenance, reminders, reservations, rooms, seats
 
 
 router = APIRouter()
+RoomId = Annotated[int, Path(gt=0, le=9223372036854775807)]
+Weekday = Annotated[int, Path(ge=0, le=6)]
+
+
+@router.get("/operations", include_in_schema=False)
+def operations_page() -> FileResponse:
+    return FileResponse(PROJECT_ROOT / "web/templates/m1/operations.html")
+
+
+@router.get("/booking", include_in_schema=False)
+def booking_page() -> FileResponse:
+    return FileResponse(PROJECT_ROOT / "web/templates/m1/booking.html")
+
+
+@router.get("/repair", include_in_schema=False)
+def repair_page() -> FileResponse:
+    return FileResponse(PROJECT_ROOT / "web/templates/m1/repair.html")
 
 
 class Booking(BaseModel):
@@ -20,14 +41,42 @@ class Booking(BaseModel):
     end_at: datetime
 
 
-def current_user_id(request: Request) -> int:
+class OpeningHours(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    open_hour: int = Field(strict=True, ge=0, le=23)
+    close_hour: int = Field(strict=True, ge=0, le=24)
+
+
+class CheckIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    room_id: int = Field(strict=True, gt=0, le=9223372036854775807)
+    code: str = Field(pattern=r"^[0-9]{8}$")
+
+
+def current_user(request: Request):
     try:
         auth = import_module("app.d.auth.dependencies")
     except ModuleNotFoundError as exc:
         if exc.name != "app.d.auth.dependencies":
             raise
         raise HTTPException(503, "共享登录尚未接入") from exc
-    return auth.current_user(request).id
+    return auth.current_user(request)
+
+
+def current_user_id(user=Depends(current_user)) -> int:
+    return user.id
+
+
+def require_admin(user=Depends(current_user)) -> None:
+    if "admin" not in user.roles:
+        raise HTTPException(403, "需要管理员权限")
+
+
+def check_in_secret() -> bytes:
+    secret = os.environ.get("CAMPUS_M1_CHECK_IN_SECRET", "").encode("utf-8")
+    if len(secret) < 32:
+        raise HTTPException(503, "签到密钥尚未配置")
+    return secret
 
 
 def spaces(request: Request) -> reservations.Spaces:
@@ -46,11 +95,36 @@ def run(request: Request, action, *args, read_only: bool = False):
     except sqlite3.OperationalError as exc:
         code = getattr(exc, "sqlite_errorname", "")
         if code.startswith(("SQLITE_BUSY", "SQLITE_LOCKED", "SQLITE_CANTOPEN")) or (
-            str(exc) in {"no such table: reservation", "database is locked",
+            str(exc) in {"no such table: reservation", "no such table: room",
+                         "no such table: m1_room_opening_hours", "no such table: m1_maintenance_hold",
+                         "database is locked",
                          "unable to open database file"}
         ):
             raise HTTPException(503, "预约数据库暂不可用，请稍后重试") from exc
         raise
+
+
+@router.get("/rooms")
+def list_rooms(request: Request):
+    return run(request, rooms.list_rooms, read_only=True)
+
+
+@router.get("/rooms/{room_id}")
+def room_detail(request: Request, room_id: int):
+    return run(request, rooms.room_detail, room_id, read_only=True)
+
+
+@router.get("/rooms/{room_id}/seats")
+def list_seats(
+    request: Request, room_id: int, start_at: datetime, end_at: datetime,
+    power_only: bool = False, adapter: seats.SeatCatalog = Depends(spaces),
+):
+    if not callable(getattr(adapter, "seats", None)):
+        raise HTTPException(503, "座位详情尚未接入")
+    return run(
+        request, seats.list_seats, adapter, room_id,
+        start_at, end_at, power_only, read_only=True,
+    )
 
 
 @router.get("/rooms/{room_id}/available-seats")
@@ -89,3 +163,76 @@ def cancel_reservation(
     request: Request, reservation_id: int, user_id: int = Depends(current_user_id),
 ):
     return run(request, reservations.cancel, user_id, reservation_id)
+
+
+@router.post("/reservations/{reservation_id}/check-in")
+def check_in_reservation(
+    request: Request,
+    reservation_id: int,
+    payload: CheckIn,
+    user_id: int = Depends(current_user_id),
+    adapter: reservations.Spaces = Depends(spaces),
+):
+    secret = check_in_secret()
+    return run(
+        request, attendance.check_in, adapter, user_id, reservation_id,
+        payload.room_id, payload.code, secret, datetime.now(timezone.utc),
+    )
+
+
+@router.get("/operations/rooms/{room_id}/code", dependencies=[Depends(require_admin)])
+def room_code(request: Request, response: Response, room_id: RoomId):
+    secret = check_in_secret()
+    room = run(request, rooms.room_detail, room_id, read_only=True)
+    day = datetime.now(attendance.BEIJING).date()
+    response.headers["Cache-Control"] = "no-store"
+    return {"room": room, "date": day.isoformat(), "code": attendance.daily_code(room_id, day, secret)}
+
+
+@router.get("/operations/rooms/{room_id}/statistics", dependencies=[Depends(require_admin)])
+def statistics(
+    request: Request, response: Response, room_id: RoomId, day: date,
+    adapter: reservations.Spaces = Depends(spaces),
+):
+    run(request, rooms.room_detail, room_id, read_only=True)
+    result = run(request, attendance.room_statistics, adapter, room_id, day, read_only=True)
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.get("/reservation-reminders")
+def reservation_reminders(request: Request, user_id: int = Depends(current_user_id)):
+    return run(
+        request, reminders.current_reminders, user_id, datetime.now(timezone.utc), read_only=True,
+    )
+
+
+@router.get("/reservations/{reservation_id}/history")
+def reservation_history(
+    request: Request, reservation_id: int, user_id: int = Depends(current_user_id),
+):
+    return run(request, reservations.status_history, user_id, reservation_id, read_only=True)
+
+
+@router.get("/operations/rooms/{room_id}/opening-hours", dependencies=[Depends(require_admin)])
+def get_opening_hours(request: Request, room_id: RoomId):
+    return run(request, rooms.list_opening_hours, room_id, read_only=True)
+
+
+@router.put("/operations/rooms/{room_id}/opening-hours/{weekday}", dependencies=[Depends(require_admin)])
+def set_opening_hours(request: Request, room_id: RoomId, weekday: Weekday, payload: OpeningHours):
+    return run(request, rooms.set_opening_hours, room_id, weekday, payload.open_hour, payload.close_hour)
+
+
+@router.delete(
+    "/operations/rooms/{room_id}/opening-hours/{weekday}",
+    dependencies=[Depends(require_admin)], status_code=204, response_class=Response,
+)
+def clear_opening_hours(request: Request, room_id: RoomId, weekday: Weekday):
+    run(request, rooms.clear_opening_hours, room_id, weekday)
+    return Response(status_code=204)
+
+
+@router.get("/operations/rooms/{room_id}/maintenance-history", dependencies=[Depends(require_admin)])
+def maintenance_history(request: Request, room_id: RoomId):
+    return run(request, maintenance.room_history, room_id, read_only=True)

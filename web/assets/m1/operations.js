@@ -1,0 +1,117 @@
+"use strict";
+
+const form = document.getElementById("operations-form");
+const statusLine = document.getElementById("operations-status");
+const result = document.getElementById("operations-result");
+const beijingDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
+let shownCodeDate = null;
+
+setInterval(() => {
+  if (!result.hidden && shownCodeDate && shownCodeDate !== beijingDate.format(new Date())) {
+    result.hidden = true;
+    result.replaceChildren();
+    statusLine.textContent = "已跨日，请重新获取今日签到码。";
+  }
+}, 1000);
+
+async function request(path, options) {
+  const response = await fetch(`/m1${path}`, { cache: "no-store", ...options });
+  if (response.status === 204) return null;
+  const payload = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof payload.detail === "string" ? payload.detail : "请求失败，请检查教室或日期。");
+  }
+  return payload;
+}
+
+function showResult(lines) {
+  result.replaceChildren();
+  for (const line of lines) {
+    const paragraph = document.createElement("p");
+    paragraph.textContent = line;
+    result.append(paragraph);
+  }
+  result.hidden = false;
+}
+
+form.addEventListener("change", () => { result.hidden = true; });
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if ([...form.querySelectorAll("button")].some(button => button.disabled)) return;
+  const action = event.submitter.value;
+  const room = form.elements.room.value;
+  const day = form.elements.date.value;
+  const weekday = form.elements.weekday.value;
+  const openHour = form.elements.openHour.valueAsNumber;
+  const closeHour = form.elements.closeHour.valueAsNumber;
+  result.hidden = true;
+  if (!room) {
+    statusLine.textContent = "请选择教室。";
+    return;
+  }
+  if (action === "save-hours" && (!Number.isInteger(openHour) || !Number.isInteger(closeHour) ||
+      openHour < 0 || openHour > 23 || closeHour < openHour || closeHour > 24)) {
+    statusLine.textContent = "请填写有效的开放和关闭整点。";
+    return;
+  }
+  if (action === "statistics" && !day) {
+    statusLine.textContent = "请选择统计日期。";
+    return;
+  }
+  const buttons = [...form.querySelectorAll("button")];
+  buttons.forEach(button => { button.disabled = true; });
+  statusLine.textContent = "正在查询…";
+  try {
+    const hoursPath = `/operations/rooms/${room}/opening-hours`;
+    if (action === "save-hours" || action === "clear-hours") {
+      const update = action === "save-hours";
+      await request(`${hoursPath}/${weekday}`, update ? {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ open_hour: openHour, close_hour: closeHour }),
+      } : { method: "DELETE" });
+      statusLine.textContent = update ? "已保存该星期的开放时段。" : "已恢复该星期的默认规则。";
+      return;
+    }
+    const path = `/operations/rooms/${room}/${action}`;
+    const payload = await request(action === "statistics" ? `${path}?${new URLSearchParams({ day })}` : path);
+    if (form.elements.room.value !== room || (action === "statistics" && form.elements.date.value !== day)) {
+      statusLine.textContent = "查询条件已改动，请重新查询。";
+      return;
+    }
+    shownCodeDate = action === "code" ? payload.date : null;
+    if (action === "code") {
+      showResult([`${payload.room.name} · 北京时间 ${payload.date}`, `今日签到码：${payload.code}`]);
+    } else if (action === "maintenance-history") {
+      const format = new Intl.DateTimeFormat("zh-CN", {
+        timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "short",
+      });
+      showResult(payload.length ? payload.map(entry => {
+        const release = entry.released_at
+          ? `恢复 ${format.format(new Date(entry.released_at))}` : "仍在维修";
+        return `${entry.source_module} 工单 ${entry.source_id} · 下架 ${format.format(new Date(entry.held_at))} · ${release}`;
+      }) : ["当前教室没有维修下架记录。"]);
+    } else if (action === "opening-hours") {
+      const labels = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+      showResult(payload.length ? payload.map(row => {
+        const period = row.open_hour === row.close_hour
+          ? "关闭" : `${row.open_hour}:00 – ${row.close_hour}:00`;
+        return `${labels[row.weekday]} · ${period}`;
+      }) : ["当前教室沿用默认开放规则。"]);
+    } else {
+      showResult([
+        `预约：${payload.reservations}`, `已签到：${payload.checked_in}`,
+        `未签到违约：${payload.no_show}`, `已取消：${payload.cancelled}`,
+      ]);
+    }
+    statusLine.textContent = "";
+  } catch (error) {
+    statusLine.textContent = error.message;
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+  }
+});
+
+request("/rooms").then(rooms => {
+  for (const room of rooms) form.elements.room.add(new Option(room.name, room.id));
+  if (!rooms.length) statusLine.textContent = "暂无启用的教室。";
+}).catch(error => { statusLine.textContent = error.message; });

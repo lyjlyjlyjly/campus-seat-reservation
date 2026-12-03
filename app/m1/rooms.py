@@ -1,0 +1,57 @@
+"""读取共享 V1 中启用的房间。"""
+
+from sqlite3 import Connection
+
+from app.m1.reservations import ReservationError
+
+
+def list_rooms(db: Connection) -> list[dict]:
+    return [
+        dict(row) for row in db.execute(
+            "SELECT id, name, capacity FROM room WHERE is_active = 1 ORDER BY name, id"
+        )
+    ]
+
+
+def room_detail(db: Connection, room_id: int) -> dict:
+    row = db.execute(
+        "SELECT id, name, capacity FROM room WHERE is_active = 1 AND id = ?", (room_id,)
+    ).fetchone()
+    if row is None:
+        raise ReservationError(404, "房间不存在或已停用")
+    return dict(row)
+
+
+def list_opening_hours(db: Connection, room_id: int) -> list[dict]:
+    room_detail(db, room_id)
+    return [
+        dict(row) for row in db.execute(
+            "SELECT weekday, open_hour, close_hour FROM m1_room_opening_hours "
+            "WHERE room_id = ? ORDER BY weekday", (room_id,),
+        )
+    ]
+
+
+def set_opening_hours(
+    db: Connection, room_id: int, weekday: int, open_hour: int, close_hour: int,
+) -> dict:
+    if close_hour < open_hour:
+        raise ReservationError(422, "结束时间不能早于开始时间")
+    db.execute("BEGIN IMMEDIATE")
+    room_detail(db, room_id)
+    db.execute(
+        """INSERT INTO m1_room_opening_hours (room_id, weekday, open_hour, close_hour)
+           VALUES (?, ?, ?, ?) ON CONFLICT(room_id, weekday) DO UPDATE
+           SET open_hour = excluded.open_hour, close_hour = excluded.close_hour""",
+        (room_id, weekday, open_hour, close_hour),
+    )
+    return {"weekday": weekday, "open_hour": open_hour, "close_hour": close_hour}
+
+
+def clear_opening_hours(db: Connection, room_id: int, weekday: int) -> None:
+    db.execute("BEGIN IMMEDIATE")
+    room_detail(db, room_id)
+    db.execute(
+        "DELETE FROM m1_room_opening_hours WHERE room_id = ? AND weekday = ?",
+        (room_id, weekday),
+    )

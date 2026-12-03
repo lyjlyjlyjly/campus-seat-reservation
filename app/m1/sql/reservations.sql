@@ -1,8 +1,8 @@
--- M1 SQL 草案，待共享 V1 和外键目标确认后纳入正式版本迁移。
+-- M1 SQL 草案，依赖共享 V1 的 app_user。座位外键目标及正式迁移编号待确认。
 CREATE TABLE reservation (
     id INTEGER PRIMARY KEY,
-    user_id INTEGER NOT NULL,
-    seat_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES app_user(id) ON DELETE RESTRICT,
+    seat_id INTEGER NOT NULL CHECK (seat_id > 0),
     start_at TEXT NOT NULL,
     end_at TEXT NOT NULL CHECK (end_at > start_at),
     status TEXT NOT NULL DEFAULT 'BOOKED'
@@ -18,3 +18,21 @@ CREATE TABLE reservation_status_history (
     status TEXT NOT NULL CHECK (status IN ('BOOKED', 'CANCELLED', 'CHECKED_IN', 'NO_SHOW')),
     changed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
+
+CREATE TABLE m1_room_opening_hours (
+    room_id INTEGER NOT NULL REFERENCES room(id) ON DELETE RESTRICT,
+    weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+    open_hour INTEGER NOT NULL CHECK (open_hour BETWEEN 0 AND 23),
+    close_hour INTEGER NOT NULL CHECK (close_hour BETWEEN open_hour AND 24),
+    PRIMARY KEY (room_id, weekday)
+);
+
+CREATE TABLE m1_maintenance_hold (
+    order_id INTEGER PRIMARY KEY CHECK (order_id > 0),
+    room_id INTEGER NOT NULL REFERENCES room(id) ON DELETE RESTRICT,
+    held_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    released_at TEXT
+);
+
+CREATE INDEX m1_maintenance_hold_open ON m1_maintenance_hold (room_id)
+    WHERE released_at IS NULL;
