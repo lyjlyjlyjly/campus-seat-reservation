@@ -45,4 +45,4 @@
 
 ## 验证记录
 
-本地未运行 pytest；静态检查及实际 pre-push hook 通过。PR #25：[feat(m2): 接入登录会话与教室申请审批](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/25)，当前 head 为 `0e54a19`。GitHub CI run `47080038444`：507 项通过、1 项失败（`tests/m1/test_router.py::test_reservations_fail_closed_without_shared_auth`，预期 503、实际 401；push CI 的另一次运行同样失败）。该用例与共享认证接入后的未登录响应存在 G1 公共契约确认项，需 G1 / 项目负责人审阅；本 PR 未改 G1 路径。公共认证契约跨组评审与人工页面验收仍待完成。
+本地未运行 pytest；静态检查及实际 pre-push hook 通过。PR #25：[feat(m2): 接入登录会话与教室申请审批](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/25)，功能提交为 `0e54a19`。GitHub CI run `47080038444`、`47080934527` 均为 507 项通过、1 项失败（`tests/m1/test_router.py::test_reservations_fail_closed_without_shared_auth`，预期 503、实际 401）。该用例与共享认证接入后的未登录响应存在 G1 公共契约确认项，需 G1 / 项目负责人审阅；本 PR 未改 G1 路径。公共认证契约跨组评审与人工页面验收仍待完成。
