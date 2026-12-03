@@ -31,7 +31,7 @@
 ## Given–When–Then 验收
 
 - Given main 未提供 app.d.auth.dependencies，When 未登录请求 GET /m1/reservations，Then 返回 503 且 detail 为“共享登录尚未接入”。
-- Given G2 已提供共享认证模块但请求没有有效会话，When 请求 GET /m1/reservations，Then 返回 401，预约数据不泄露。
+- Given G2 已提供共享认证模块但请求没有有效会话，When 请求 GET /m1/reservations，Then 返回 401、保留 M1 默认 detail 错误体且不泄露预约数据。
 - Given 上述任一依赖状态，When 执行 M1 路由测试，Then 测试真实调用 FastAPI 路由，不跳过测试或 mock 业务认证逻辑。
 
 ## 验证计划
@@ -45,5 +45,5 @@
 - 本地未运行 pytest；按仓库策略由 PR CI 执行。
 - git diff --check、python scripts/check_notes.py、python scripts/check_git_policy.py --base origin/main --head HEAD 与实际 pre-push hook 均通过。
 - PR #26：[test(m1): 兼容共享认证接入前后的拒绝响应](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/26)，测试提交为 4696723，尚待人工评审。
-- GitHub CI run 47085688848（PR）与 47085607852（push）均通过。当前 main 上验证 503 fallback；共享认证可用时的 401 路径由 LOCAL-012 PR #25 合并基线的 CI 验证。
+- 初始 G1 PR CI runs 47085688848（PR）与 47085607852（push）通过。随后仅推 docs(infra) 的 run 47086108541 在 push 范围检查失败；当前 G1 scoped follow-up 增加 M1 错误体断言并含 tests/m1/ 路径。
 - PR #25 当前仍因原 M1 断言失败；须待本 G1 PR 评审、合并后重新运行其 CI。

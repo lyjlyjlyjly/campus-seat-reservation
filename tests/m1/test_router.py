@@ -10,6 +10,7 @@ def test_reservations_reject_without_shared_auth_or_session(client):
 
     if shared_auth_available:
         assert response.status_code == 401
+        assert response.json()["detail"] == {"code": "unauthenticated", "message": "请先登录"}
     else:
         assert response.status_code == 503
         assert response.json()["detail"] == "共享登录尚未接入"
