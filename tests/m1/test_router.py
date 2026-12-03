@@ -1,7 +1,18 @@
-def test_reservations_fail_closed_without_shared_auth(client):
+from importlib.util import find_spec
+
+
+def test_reservations_reject_without_shared_auth_or_session(client):
     response = client.get("/m1/reservations")
-    assert response.status_code == 503
-    assert response.json()["detail"] == "共享登录尚未接入"
+    try:
+        shared_auth_available = find_spec("app.d.auth.dependencies") is not None
+    except ModuleNotFoundError:
+        shared_auth_available = False
+
+    if shared_auth_available:
+        assert response.status_code == 401
+    else:
+        assert response.status_code == 503
+        assert response.json()["detail"] == "共享登录尚未接入"
 
 
 def test_search_reports_missing_spaces(client):
