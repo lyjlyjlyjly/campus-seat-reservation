@@ -1,14 +1,12 @@
 """自习座位预约规则及 M1 持久化。"""
 
+import os
 from datetime import datetime, timedelta, timezone
 from sqlite3 import Connection
 from typing import Iterable, Protocol
 
-
-class ReservationError(ValueError):
-    def __init__(self, status: int, message: str):
-        super().__init__(message)
-        self.status = status
+from app.m1 import maintenance, opening_hours
+from app.m1.errors import ReservationError
 
 
 class Spaces(Protocol):
@@ -27,8 +25,14 @@ def interval(start: datetime, end: datetime) -> tuple[datetime, datetime]:
     start, end = start.astimezone(timezone.utc), end.astimezone(timezone.utc)
     if any(value.minute or value.second or value.microsecond for value in (start, end)):
         raise ReservationError(422, "请选择整点")
-    if not timedelta(hours=1) <= end - start <= timedelta(hours=4):
-        raise ReservationError(422, "预约时长须为 1 至 4 小时")
+    configured_limit = os.environ.get("CAMPUS_M1_MAX_HOURS", "4")
+    if configured_limit not in ("1", "2", "3", "4"):
+        raise ReservationError(503, "预约时长配置无效，请联系管理员")
+    max_hours = int(configured_limit)
+    if not timedelta(hours=1) <= end - start <= timedelta(hours=max_hours):
+        raise ReservationError(422, f"预约时长须为 1 至 {max_hours} 小时")
+    if start <= datetime.now(timezone.utc):
+        raise ReservationError(422, "预约开始时间必须在未来")
     return start, end
 
 
@@ -49,6 +53,8 @@ def search(db: Connection, spaces: Spaces, room_id: int,
            start: datetime, end: datetime) -> list[int]:
     start, end = interval(start, end)
     db.execute("BEGIN")
+    if maintenance.active_rooms(db, room_id) or opening_hours.closed_rooms(db, start, end, room_id):
+        return []
     return [
         seat_id for seat_id in spaces.seat_ids(db, room_id)
         if spaces.available(db, seat_id, start, end)
@@ -58,10 +64,14 @@ def search(db: Connection, spaces: Spaces, room_id: int,
 
 def book(db: Connection, spaces: Spaces, user_id: int, seat_id: int,
          start: datetime, end: datetime) -> dict:
-    start, end = interval(start, end)
     db.execute("BEGIN IMMEDIATE")
+    start, end = interval(start, end)
     if not spaces.available(db, seat_id, start, end):
         raise ReservationError(409, "座位不可预约或时段超出开放时间")
+    if any(seat_id in spaces.seat_ids(db, room_id) for room_id in maintenance.active_rooms(db)):
+        raise ReservationError(409, "座位所在教室正在维修")
+    if not opening_hours.seat_allowed(db, spaces, seat_id, start, end):
+        raise ReservationError(409, "预约时段超出管理员设置的开放时间")
     if occupied(db, seat_id, start, end):
         raise ReservationError(409, "座位时段冲突")
     cursor = db.execute(
@@ -91,6 +101,20 @@ def detail(db: Connection, user_id: int, reservation_id: int) -> dict:
     if row is None:
         raise ReservationError(404, "预约不存在")
     return dict(row)
+
+
+def status_history(db: Connection, user_id: int, reservation_id: int) -> list[dict]:
+    db.execute("BEGIN")
+    detail(db, user_id, reservation_id)
+    rows = db.execute(
+        """SELECT status, changed_at FROM reservation_status_history
+           WHERE reservation_id = ? ORDER BY id""",
+        (reservation_id,),
+    )
+    return [
+        {**dict(row), "source_module": "M1", "source_id": reservation_id}
+        for row in rows
+    ]
 
 
 def cancel(db: Connection, user_id: int, reservation_id: int) -> dict:

@@ -4,11 +4,25 @@ HTTP 路由已挂载，依赖缺失时返回 503。G2 认证沿用服务端会�
 
 | 方法和路径 | 请求 / 成功响应 |
 |---|---|
+| GET /m1/booking | 自习座位预约页面 |
+| GET /m1/operations | 教室码、运营统计和维修记录页面 |
+| GET /m1/operations/rooms/{room_id}/maintenance-history | 管理员查询该房间工单来源和下架、恢复时间 |
+| GET /m1/operations/rooms/{room_id}/code | 现有 admin 角色可读取指定启用教室的今日码 |
+| GET /m1/operations/rooms/{room_id}/statistics?day=YYYY-MM-DD | 现有 admin 角色可查询指定教室北京时间当日预约、签到、违约、取消数量 |
+| GET /m1/operations/rooms/{room_id}/opening-hours | 管理员读取教室每周预约开放时段 |
+| PUT /m1/operations/rooms/{room_id}/opening-hours/{weekday} | 管理员写入 open_hour、close_hour，星期一为 0，星期日为 6 |
+| DELETE /m1/operations/rooms/{room_id}/opening-hours/{weekday} | 管理员恢复该星期的默认开放规则，返回 204 |
+| GET /m1/rooms | 从共享 V1 读取启用房间的 ID、名称及容量 |
+| GET /m1/rooms/{room_id} | 查询单间启用房间，未知或停用房间返回 404 |
+| GET /m1/rooms/{room_id}/seats | 查询参数为 start_at、end_at 和可选 power_only；返回 id、label、location、has_power、status |
 | GET /m1/rooms/{room_id}/available-seats | 查询参数为 start_at、end_at，返回座位 ID 数组 |
 | POST /m1/reservations | JSON 为 seat_id、start_at、end_at，返回 201 和预约记录 |
 | GET /m1/reservations | 返回本人预约记录数组 |
+| GET /m1/reservation-reminders | 返回本人当前阶段的站内提醒 |
+| GET /m1/reservations/{reservation_id}/history | 返回本人预约状态历史、时间、来源模块和业务引用 |
 | GET /m1/reservations/{reservation_id} | 返回本人预约记录 |
 | POST /m1/reservations/{reservation_id}/cancel | 返回取消后的预约记录 |
+| POST /m1/reservations/{reservation_id}/check-in | 传入 room_id 和 8 位数字字符串 code，返回 CHECKED_IN 记录 |
 
 下表说明 HTTP 路由底层的 Python 入口。
 
@@ -22,6 +36,12 @@ HTTP 路由已挂载，依赖缺失时返回 503。G2 认证沿用服务端会�
 | `detail` | 已认证用户 ID 和预约 ID，返回本人记录 |
 | `cancel` | 已认证用户 ID 和预约 ID，取消尚未开始的 BOOKED 预约 |
 
-记录含 `id`、`user_id`、`seat_id`、`start_at`、`end_at`、`status`。时间使用 ISO 8601 UTC 秒精度文本，区间左闭右开。应用需将显示时间转换为北京时间。当前状态转换为创建 BOOKED，以及 BOOKED → CANCELLED。CHECKED_IN 和 NO_SHOW 保留给签到及违约功能。
+记录含 `id`、`user_id`、`seat_id`、`start_at`、`end_at`、`status`。时间使用 ISO 8601 UTC 秒精度文本，区间左闭右开且开始须在未来。搜索与预约共用进程变量 `CAMPUS_M1_MAX_HOURS`，默认 4，允许配置为 1–4 中的整数。非法配置返回 503。应用需将显示时间转换为北京时间。当前状态转换为创建 BOOKED，以及 BOOKED → CANCELLED。CHECKED_IN 和 NO_SHOW 保留给签到及违约功能。
 
 校验错误为 422，冲突、座位不可预约或非法取消为 409，未知或他人的预约为 404。调用方通过 `connect_database` 管理事务，业务异常须传播到连接上下文以完成回滚。预约人与座位身份由 G2 和 D 提供。
+
+座位详情要求适配器实现 M1 内部的 `SeatCatalog.seats` 读取方法。状态为 AVAILABLE、RESERVED、MAINTENANCE 或 UNAVAILABLE，后者包含开放时段或其他源的不可约状态。M1 不落库维护位置和插座。
+
+签到使用共享会话提供的用户身份和服务器时间。部署须通过 `CAMPUS_M1_CHECK_IN_SECRET` 提供至少 32 字节的随机密钥。密钥缺失或过短返回 503。
+
+开放时段以北京时间整点表示，关闭时间允许填写 24。开放和关闭值相同表示全天关闭。搜索与创建共同校验每个涉及日，已有预约仍可查询和取消。
