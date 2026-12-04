@@ -2,13 +2,13 @@
 
 基线日期：2026-10-20。来源：[课程任务书](Pj-任务书.md)、[PJ 计划书](PJ-计划书.md)。本文件维护需求状态、首轮实现范围与证据；集成顺序和公共依赖见 [架构](architecture.md)。
 
-状态更新：2026-11-27。下表维护各需求的实现范围、未完成事项及证据；完整业务链仍待公共接入与人工验收。
+状态更新：2026-12-03。下表维护各需求的实现范围、未完成事项及证据；完整业务链仍待公共接入与人工验收。
 
 ## 当前整合状态
 
-infra 与 M3 首阶段源码已合入 main。G2 认证及公共数据库依赖仍待跨组人工评审，尚未接入；M3 正式工单迁移、权限初始化、真实账号联调和浏览器人工验收仍待完成。
+main 已包含共享 V1 schema、种子和 M3 首阶段源码。G2 会话认证与 M2 申请审批实现已整理到 LOCAL-012 候选分支，待跨组评审、PR CI 与人工验收；M3 正式工单迁移、repair 权限初始化、真实账号联调和浏览器人工验收仍待完成。
 
-实际整合批次、PR、提交与 CI 证据统一维护在 [LOCAL-010](specs/LOCAL-010-branch-integration.md)。源码合入和 CI 通过不代表公共契约已批准或人工验收完成。
+此前整合批次及其 PR/CI 记录见 [LOCAL-010](specs/LOCAL-010-branch-integration.md)；本次 G2 候选分支的范围与待验收项见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)。源码合入和 CI 通过不代表公共契约已批准或人工验收完成。
 
 ## 本轮口径
 
@@ -36,9 +36,9 @@ infra 与 M3 首阶段源码已合入 main。G2 认证及公共数据库依赖�
 
 | ID | 需求 | Given–When–Then 验收 | 本轮安排 | 实现 / 测试 / PR |
 |---|---|---|---|---|
-| M2-R01 | 申请角色门槛 | Given 有/无申请权限的演示账号，When 提交申请，Then 仅有权限者可创建记录；无权限返回拒绝。 | 来源分支已有实现；main 待合入与人工验收 | [G2 来源实现](https://github.com/lyjlyjlyjly/campus-seat-reservation/tree/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/app/m2)；申请角色见本轮口径，依赖 D-R01/D-R02 |
-| M2-R02 | 教室、时段、用途和人数申请 | Given 有权限的用户和开放房间，When 必填信息完整、人数不超容量、时段合法，Then 保存申请；非法输入被拒绝。 | 来源分支已有实现；main 待合入与人工验收 | [G2 来源实现及测试](https://github.com/lyjlyjlyjly/campus-seat-reservation/tree/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/tests/m2)；依赖公共数据库与认证批次 |
-| M2-R03 | 多级通过/驳回 | Given 待审申请，When 有权限审批员操作，Then 按本级状态通过或驳回；普通用户与重复非法流转被拒绝。 | 一级实现待合入及验收；二级延期 R1 | [G2-LOCAL-002](specs/G2-LOCAL-002-room-application.md)；不能标记多级审批全部完成 |
+| M2-R01 | 申请角色门槛 | Given 有/无申请权限的演示账号，When 提交申请，Then 仅有权限者可创建记录；无权限返回拒绝。 | 实现随 LOCAL-012 候选分支提交，待评审、PR CI 与人工验收 | [M2 路由](../app/m2/router.py)；申请角色见本轮口径，依赖 D-R01/D-R02 |
+| M2-R02 | 教室、时段、用途和人数申请 | Given 有权限的用户和开放房间，When 必填信息完整、人数不超容量、时段合法，Then 保存申请；非法输入被拒绝。 | 实现随 LOCAL-012 候选分支提交，待评审、PR CI 与人工验收 | [M2 行为测试](../tests/m2)；依赖 V1 与 D-R01/D-R02 |
+| M2-R03 | 多级通过/驳回 | Given 待审申请，When 有权限审批员操作，Then 按本级状态通过或驳回；普通用户与重复非法流转被拒绝。 | 一级实现随 LOCAL-012 候选分支提交，待评审与验收；二级延期 R1 | [G2-LOCAL-002](specs/G2-LOCAL-002-room-application.md)；不能标记多级审批全部完成 |
 | M2-R04 | 超时撤销 | Given 某级超过配置处理时限或开始时间已过，When 定时处理，Then 申请仅撤销一次，不允许继续审批。 | 延期 R1 | — |
 | M2-R05 | 申请人撤销与状态查询 | Given 本人的申请，When 查询或在允许状态撤销，Then 返回当前状态或完成撤销；不可修改他人申请。 | 延期 R1 | — |
 | M2-R06 | 审批占用 M1 座位及恢复 | Given 已确认的占用/恢复契约，When 审批或撤销，Then 对应时段的 M1 状态一致并可追溯。 | 延期 R1，链路 B 待讨论 | — |
@@ -58,9 +58,9 @@ infra 与 M3 首阶段源码已合入 main。G2 认证及公共数据库依赖�
 
 | ID | 归属与需求 | Given–When–Then 验收 | 本轮安排 | 实现 / 测试 / PR |
 |---|---|---|---|---|
-| D-R01 | G2：登录与会话 | Given 虚构演示账号，When 正确登录，Then 设置 HttpOnly Cookie、服务端只存令牌哈希；错误凭据被拒绝，退出后旧会话失效。 | G2 来源分支已有实现；main 待公共层评审及依赖合入 | [口令工具 PR #17](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/17)、[来源会话实现](https://github.com/lyjlyjlyjly/campus-seat-reservation/tree/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/app/d/auth)；真实共享登录尚未接通 |
-| D-R02 | G2：RBAC | Given 固定角色及权限种子，When 访问受限操作，Then 按固定授权允许/拒绝；后续动态管理应改变实际授权结果。 | 固定角色实现待合入；repair 权限未正式初始化；管理页面延期 R1 | [数据库 PR #11](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11) 与后续认证批次；M3 权限接入见 [交接](m3/INTEGRATION.md) |
-| D-R03 | G3：空间主数据 | Given 空业务库，When 初始化及种子各执行两次，Then 虚构楼宇、房间、座位和用户存在且不重复、外键有效。 | 最小房间/用户种子待合入；楼宇、座位种子及管理 CRUD 未交付 | [数据库 PR #11](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11) 待跨组人工评审；当前 main 无正式业务迁移和演示账号 |
+| D-R01 | G2：登录与会话 | Given 虚构演示账号，When 正确登录，Then 设置 HttpOnly Cookie、服务端只存令牌哈希；错误凭据被拒绝，退出后旧会话失效。 | 认证实现随 LOCAL-012 候选分支提交，公共契约待跨组评审及验收 | [口令工具 PR #17](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/17)、[会话实现](../app/d/auth/session.py)；整合规格见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)；真实共享登录尚未接通 |
+| D-R02 | G2：RBAC | Given 固定角色及权限种子，When 访问受限操作，Then 按固定授权允许/拒绝；后续动态管理应改变实际授权结果。 | V1 已提供固定角色与 room:* 种子；运行时认证授权随 LOCAL-012 候选分支提交，repair 权限未初始化；管理页面延期 R1 | [数据库 PR #11](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11)；运行时认证见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)；M3 权限接入见 [交接](m3/INTEGRATION.md) |
+| D-R03 | G3：空间主数据 | Given 空业务库，When 初始化及种子各执行两次，Then 虚构楼宇、房间、座位和用户存在且不重复、外键有效。 | V1 与 6 个虚构用户、3 间教室已在 main；楼宇、座位种子及管理 CRUD 未交付 | [数据库 PR #11](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11)、[V1 迁移](../database/migrations/V1__init.sql) |
 | D-R04 | G3 约定、三组页面采用：即时提示 | Given 当前操作成功或失败，When 页面收到结果，Then 显示对应提示；不创建异步通知。 | M3 页面反馈随各批次整合；浏览器验收与三组采用待完成 | [M3 交接](m3/INTEGRATION.md)；原日期的 Node/HTTP 记录不替代本轮真实浏览器验收，与课程通知要求的差异仍待确认 |
 | D-R05 | G2：操作审计 | Given 关键管理操作，When 操作完成，Then 记录操作者、时间、对象和动作，不写入密码或会话明文。 | 延期 R1 | — |
 
