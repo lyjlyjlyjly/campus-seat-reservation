@@ -1,6 +1,6 @@
 # LOCAL-018：重新指派尚未开始维修的工单
 
-日期：2026-12-04。需求：M3-R03（重新派单子范围）。Issue：未创建，本地任务编号 LOCAL-018。状态：实现及本地行为验证完成，待提交、正式 CI 与 PR。负责人：用户（项目负责人）。
+日期：2026-12-04。需求：M3-R03（重新派单子范围）。Issue：未创建，本地任务编号 LOCAL-018。状态：实现、本地行为验证及全仓 CI 完成，待推送、PR CI 与评审。负责人：用户（项目负责人）。
 
 ## 背景与授权
 
@@ -60,4 +60,5 @@ AI 初始建议及人的选择：方案 A；用户此前的逐项 M3 实现授�
 - `.venv\Scripts\python.exe -m pytest -q`：519 passed、5 subtests passed，1 条同类弃用警告。
 - `node --test tests\m3\assigned_page.test.cjs tests\m3\dispatch_page.test.cjs tests\m3\order_pages.test.cjs tests\m3\report_page.test.cjs`：35 passed。
 - `scripts/check_notes.py`、`git diff --check`：通过。
-- 仓库 `scripts/ci.py` 和 push 范围门禁：待在本批提交后执行；该脚本检查 `origin/main..HEAD` 的已提交范围。
+- `.venv\Scripts\python.exe scripts\ci.py`：通过；模块/Conventional Commits 门禁、Note、Python 编译和全仓 519 项测试均通过，1 条既有 Starlette/httpx 弃用警告。
+- 远端 PR CI、跨组评审、真实共享账号与浏览器验收：待完成。

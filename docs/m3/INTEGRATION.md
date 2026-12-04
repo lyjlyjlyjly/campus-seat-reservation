@@ -1,6 +1,6 @@
 # M3 整合交接（唯一维护入口）
 
-2026-12-04 LOCAL-018 更新：PR #32 已将 `database/migrations/V2__m3_repair_order.sql` 合入 `main`，M3 schema 测试从正式迁移链构建隔离库并覆盖 V1 升级；PR CI 成功。V2 不含 `repair:*` 权限，真实账号执行 M3 操作和浏览器人工验收仍待完成。当前 LOCAL-018 在 `ASSIGNED` 工单开始维修前增加重新指派能力，不改变 `/assign` 原有语义、状态名或 schema；待 PR/CI。详见 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md) 与 [LOCAL-018](../specs/LOCAL-018-m3-reassignment.md)。
+2026-12-04 LOCAL-018 更新：PR #32 已将 `database/migrations/V2__m3_repair_order.sql` 合入 `main`，M3 schema 测试从正式迁移链构建隔离库并覆盖 V1 升级；PR CI 成功。V2 不含 `repair:*` 权限，真实账号执行 M3 操作和浏览器人工验收仍待完成。当前 LOCAL-018 在 `ASSIGNED` 工单开始维修前增加重新指派能力，不改变 `/assign` 原有语义、状态名或 schema；本地全仓 CI 通过，远端 PR CI 和评审待完成。详见 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md) 与 [LOCAL-018](../specs/LOCAL-018-m3-reassignment.md)。
 
 本文件维护 M3 的模块能力、实际合入状态及公共接入依赖；各批 spec 保留各自范围、选择和验证记录。最新功能来源为 [M3-LOCAL-008](../specs/M3-LOCAL-008-start-repair.md)，原交接复核见 [009](../specs/M3-LOCAL-009-integration-review.md)。派单、查询、创建与持久化基础分别见 [007](../specs/M3-LOCAL-007-manual-assignment.md)、[006](../specs/M3-LOCAL-006-order-queries.md)、[005](../specs/M3-LOCAL-005-report-create.md)、[004](../specs/M3-LOCAL-004-persistence.md)。各批按可替换的暂定契约独立开发；**暂定契约不等于团队批准**，公共接入仍须协调相关负责人。
 
