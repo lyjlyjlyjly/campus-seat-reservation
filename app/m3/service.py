@@ -6,6 +6,7 @@ import sqlite3
 from app.common.db import connect_database
 from app.m3.errors import ReportError
 from app.m3.models import AssignmentCreate, ORDER_STATES, ReportCreate, parse_order_id
+from app.m3.state_rules import InvalidStateTransition, validate_transition
 from app.m3.repository import (
     assign_reported_order, eligible_repairers, find_visible_order, insert_repair_order,
     list_dispatch_orders, list_owned_orders, list_assigned_orders, find_start_target,
@@ -45,6 +46,13 @@ def _permissions_for(connection: sqlite3.Connection, user_id: int) -> set[str]:
 def _require_permission(permissions: set[str], code: str) -> None:
     if code not in permissions:
         raise ReportError(403, "forbidden", f"当前账号没有 {code} 权限")
+
+
+def _require_transition(current_state: str, target_state: str, message: str) -> None:
+    try:
+        validate_transition(current_state, target_state)
+    except InvalidStateTransition as error:
+        raise ReportError(409, "conflict", message) from error
 
 
 def _require_reporter(connection: sqlite3.Connection, reporter_id: int) -> None:
@@ -161,9 +169,9 @@ def start_repair(database_path: Path, user_id: int, raw_order_id: str) -> dict:
             raise ReportError(404, "not_found", "工单不存在或不可访问")
         if item["assigned_to"] != user_id:
             raise ReportError(403, "forbidden", "只有实际受理人可以开始维修")
-        # 后续可在此复用通用状态规则；对象授权必须在前，事务/条件更新仍保留。
-        if item["status"] != "ASSIGNED":
-            raise ReportError(409, "conflict", "工单状态已变化，仅已派单工单可以开始维修，请重新查询")
+        _require_transition(
+            item["status"], "IN_REPAIR", "工单状态已变化，仅已派单工单可以开始维修，请重新查询",
+        )
         if start_assigned_order(connection, order_id, user_id) != 1:
             raise ReportError(409, "conflict", "工单状态已变化，本次未开始维修，请重新查询")
         summary = connection.execute(
@@ -209,9 +217,9 @@ def assign_order(database_path: Path, user_id: int, raw_order_id: str, payload: 
         )
         if item is None:
             raise ReportError(404, "not_found", "工单不存在或不可访问")
-        # 后续在此接入通用状态规则；不能替代事务内重查、条件更新和 rowcount。
-        if item["status"] != "REPORTED":
-            raise ReportError(409, "conflict", "工单状态已变化，仅已报修工单可以派单，请刷新详情")
+        _require_transition(
+            item["status"], "ASSIGNED", "工单状态已变化，仅已报修工单可以派单，请刷新详情",
+        )
         if not eligible_repairers(connection, payload.assigned_to):
             raise ReportError(422, "invalid_repairer", "所选人员不具备当前维修资格，请重新加载候选")
         if assign_reported_order(connection, order_id, payload.assigned_to, user_id) != 1:

@@ -220,6 +220,7 @@ def test_m3_r03_duplicate_start_never_changes_first_time(start_client,start_data
     for name in ['own','repair']:
         result=start(start_client,start_data[name])
         assert result.status_code==409 and result.json()['error']=='conflict'
+        assert result.json()['message']=='工单状态已变化，仅已派单工单可以开始维修，请重新查询'
     assert snapshot(database)==before
 
 
