@@ -1,6 +1,6 @@
 # LOCAL-015：报修模型复用 M3 文本规范化
 
-日期：2026-12-04。需求：M3-R01（报修文本校验）。Issue：未创建，本地任务编号 LOCAL-015。状态：实现完成，待全套 CI 与 PR 评审。负责人：Codex。
+日期：2026-12-04。需求：M3-R01（报修文本校验）。Issue：未创建，本地任务编号 LOCAL-015。状态：实现完成，全套本地 CI 通过，待 PR 评审。负责人：Codex。
 
 ## 背景与授权
 
@@ -49,5 +49,6 @@
 | `python -m pytest tests/m3/test_report_validation.py tests/m3/test_report_create.py -q` | 71 passed，1 条 Starlette/httpx 弃用提示 |
 | `python -m pytest tests/m3 -q` | 345 passed，1 条相同弃用提示 |
 | `git diff --check` | 通过 |
+| `python scripts/ci.py`（Python 3.10 虚拟环境，pytest 临时目录位于忽略的 `var/`） | 全部检查通过；509 passed，1 条 Starlette/httpx 弃用提示 |
 
-首次设置 `--basetemp var\pytest-local015-targeted` 时未先创建 `var/` 父目录，测试 fixture setup 报错；创建目录后使用上述路径重跑成功，失败未进入业务代码。实际测试由本机 Python 3.10 虚拟环境执行；为 Windows 提供 `Asia/Shanghai` 数据的 `tzdata` 仅安装在本地环境，未修改项目依赖。`scripts/ci.py` 尚待本任务提交后运行。未做浏览器或共享登录验收；PR 人工评审待完成。
+首次设置 `--basetemp var\pytest-local015-targeted` 时未先创建 `var/` 父目录，测试 fixture setup 报错；创建目录后使用上述路径重跑成功，失败未进入业务代码。实际测试由本机 Python 3.10 虚拟环境执行；为 Windows 提供 `Asia/Shanghai` 数据的 `tzdata` 仅安装在本地环境，未修改项目依赖。全仓 `scripts/ci.py` 已在功能提交 `46555ec` 上运行并通过。未做浏览器或共享登录验收；PR 人工评审待完成。
