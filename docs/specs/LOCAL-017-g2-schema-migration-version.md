@@ -1,6 +1,6 @@
 # LOCAL-017：G2 schema 测试适配当前迁移版本
 
-日期：2026-12-04。状态：已获授权，实施中。负责人：用户（项目负责人）。
+日期：2026-12-04。状态：实现已完成，待 PR 评审。负责人：用户（项目负责人）。
 
 ## 背景与追踪
 
@@ -38,4 +38,11 @@ AI 初始建议：采用方案 A。人的选择及授权依据：用户于 2026-
 
 ## 实际结果
 
-命令与输出摘要：待运行。未运行项及原因：待填写。人工验收人、日期、依据：待验收。
+验证日期：2026-12-04。
+
+- `.\.venv\Scripts\python.exe -m pytest tests/d/auth -q`：28 passed，1 条既有 Starlette/httpx 弃用警告。
+- `.\.venv\Scripts\python.exe scripts/ci.py`：范围门禁、Note、编译检查通过；全仓 509 passed，1 条既有 Starlette/httpx 弃用警告，CI 通过。该次在 `origin/main` 的 V1 迁移目录上执行。
+- 为复现触发问题，临时放入 M3 worktree 的 `V2__m3_repair_order.sql` 后运行 `.\.venv\Scripts\python.exe -m pytest tests/d/auth/test_auth_schema.py::test_d_r03_seed_runs_twice_without_duplicates -q`：1 passed，1 条既有弃用警告；临时迁移文件随后移除。此组合验证只运行了该 G2 回归用例。
+- `.\.venv\Scripts\python.exe -m compileall -q app scripts tests`、`.\.venv\Scripts\python.exe scripts/check_notes.py`、`git diff --check`：通过。
+
+未运行项：包含 V2 的全仓 CI；V2 组合验证只针对本次受影响的 G2 用例。人工验收人、日期、依据：待验收。
