@@ -186,6 +186,7 @@ def test_m3_r02_duplicate_and_in_repair_conflict_preserve_every_field(dispatch_c
     for order_id in [dispatch_data['first'],dispatch_data['assigned'],dispatch_data['repair']]:
         response = assign(dispatch_client, order_id, 5)
         assert response.status_code == 409 and response.json()['error'] == 'conflict'
+        assert response.json()['message'] == '工单状态已变化，仅已报修工单可以派单，请刷新详情'
     assert snapshot(database) == before
 
 
