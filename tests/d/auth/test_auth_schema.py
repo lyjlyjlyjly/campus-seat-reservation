@@ -1,11 +1,11 @@
-"""V1 迁移与演示种子的行为验收：外键、约束、幂等和固定授权结果。"""
+"""正式迁移与演示种子的行为验收：版本、外键、约束、幂等和固定授权结果。"""
 
 import sqlite3
 from pathlib import Path
 
 import pytest
 
-from app.bootstrap import SEED_PATH, initialize_database
+from app.bootstrap import MIGRATIONS_DIR, SEED_PATH, find_migrations, initialize_database
 from app.common.db import connect_database
 
 
@@ -15,11 +15,14 @@ def _query(connection: sqlite3.Connection, sql: str, parameters: tuple = ()) -> 
 
 def test_d_r03_seed_runs_twice_without_duplicates(tmp_path: Path):
     database = tmp_path / "campus.sqlite3"
+    current_migration_version = len(find_migrations(MIGRATIONS_DIR))
 
-    assert initialize_database(database, seed_path=SEED_PATH) == 1
-    assert initialize_database(database, seed_path=SEED_PATH) == 1
+    assert initialize_database(database, seed_path=SEED_PATH) == current_migration_version
+    assert initialize_database(database, seed_path=SEED_PATH) == current_migration_version
 
     with connect_database(database) as connection:
+        database_version = connection.execute("PRAGMA user_version").fetchone()[0]
+        assert database_version == current_migration_version
         assert _query(connection, "SELECT COUNT(*) FROM app_user")[0][0] == 6
         assert _query(connection, "SELECT COUNT(*) FROM room")[0][0] == 3
         assert _query(connection, "SELECT COUNT(*) FROM role")[0][0] == 6
