@@ -1,5 +1,7 @@
 # M3 整合交接（唯一维护入口）
 
+2026-12-04 LOCAL-016 更新：本分支新增 `database/migrations/V2__m3_repair_order.sql` 作为工单表的唯一正式 SQL 来源；M3 schema 测试从完整正式迁移链构建隔离库，并覆盖 V1 升级。V2 不含 `repair:*` 权限，真实共享登录、权限初始化与浏览器验收仍待后续接入。实现和本地验证记录见 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md)。
+
 本文件维护 M3 的模块能力、实际合入状态及公共接入依赖；各批 spec 保留各自范围、选择和验证记录。最新功能来源为 [M3-LOCAL-008](../specs/M3-LOCAL-008-start-repair.md)，原交接复核见 [009](../specs/M3-LOCAL-009-integration-review.md)。派单、查询、创建与持久化基础分别见 [007](../specs/M3-LOCAL-007-manual-assignment.md)、[006](../specs/M3-LOCAL-006-order-queries.md)、[005](../specs/M3-LOCAL-005-report-create.md)、[004](../specs/M3-LOCAL-004-persistence.md)。各批按可替换的暂定契约独立开发；**暂定契约不等于团队批准**，公共接入仍须协调相关负责人。
 
 LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线为 [a6d1b74aaee60805c952424663ac4b3539290237](https://github.com/lyjlyjlyjly/campus-seat-reservation/commit/a6d1b74aaee60805c952424663ac4b3539290237)，对应 #21 合入后的代码。以下状态以该次接收为准，后续整合记录见 [LOCAL-010](../specs/LOCAL-010-branch-integration.md)。
@@ -8,10 +10,10 @@ LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线�
 
 ## 当前能力与边界
 
-- **M3 已发布模块代码覆盖房间创建、本人查询、手动派单、本人受理及开始维修；当前 main 的接收范围见下表。真实共享登录及正式业务数据库尚未接通。** 模块代码合入和 CI 成功不等于真实账号流程、浏览器或公共契约已验收。
-- 当前 main 尚无正式业务迁移；按默认迁移目录初始化新库仍为 `schema_version=0`，不会安装 `repair_order`。正式 M3 迁移及五项 `repair:*` 权限初始化均未接入；测试使用的 V1 快照和临时 V2 不改变该事实，也不改变用户已有数据库。
-- G2 的 `current_user`、会话路由及登录页面尚未合入。正常 M3 受保护 API 经真实身份入口返回 `503/auth_unavailable`，页面显示认证尚未接入并拒绝数据读取及提交；没有演示身份或自动授权兜底。
-- 独立状态规则和文本规范化已分别经 #12、#13 合入，但 `service.assign_order` / `service.start_repair` 尚未调用 `state_rules.validate_transition`，`models.ReportCreate` 尚未调用 `report_validation.validate_report_text`。现有服务/模型仍执行各自原有校验，函数复用属于后续接线工作。
+- **M3 已发布模块代码覆盖房间创建、本人查询、手动派单、本人受理及开始维修；本分支另新增正式工单迁移。真实共享登录和权限仍未完成。** 模块代码合入和 CI 成功不等于真实账号流程、浏览器或公共契约已验收。
+- 本分支默认迁移目录会把新库初始化到 `schema_version=2` 并创建 `repair_order`。V2 未初始化五项 `repair:*` 权限；迁移测试使用完整正式迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
+- G2 的 `current_user`、会话路由及登录页面已随 PR #28 合入；M3 真实登录后的 repair 权限仍未初始化，真实账号端到端验收待完成。
+- 状态规则与报修文本规范化已分别随 PR #29、#30 接入派单/开始维修和报修模型；相关模块验证记录见 [LOCAL-014](../specs/LOCAL-014-m3-state-rule-integration.md) 与 [LOCAL-015](../specs/LOCAL-015-m3-report-text-normalizer.md)。
 - 待验收、完成、退回、重新派单、座位、评价、超时及 M3→M1 仍未实现，M3-R03 只能记录首阶段子范围。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
 
 ### 原批次与本次整合 PR
@@ -39,7 +41,7 @@ LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线�
 | [#11：共享 schema](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11) | 尚无实际评审记录，待另一组成员评审，未合入；正式初始化尚无共享业务 V1 |
 | [#17：G2 口令工具](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/17) | 尚无实际评审记录，待跨组评审，未合入；口令工具本身不提供 `current_user` 或登录路由 |
 | G2 会话、认证/RBAC 与登录页面 | 其余实现尚未整合，M3 正常请求仍按缺少认证拒绝 |
-| 正式 M3 迁移与 `repair:*` 授权 | 尚未接入；迁移编号、共享测试调整与最终角色映射须协调后实施 |
+| 正式 M3 迁移与 `repair:*` 授权 | 工单表已由 V2 接入；五项权限与角色映射仍待 G2/迁移负责人确认并另批接入 |
 | 真实账号流程、浏览器及公共契约验收 | 均待执行或确认；模块 CI 不替代这些验收 |
 
 ### 已合入独立文件的接线位置
@@ -78,7 +80,7 @@ git diff origin/main...origin/m3/local-005-report-create
 
 | 入口 | 当前职责 / 后续适配位置 |
 |---|---|
-| [app/m3/sql/repair_order.sql](../../app/m3/sql/repair_order.sql) | 唯一 M3 SQL 源；字段、四分类、1–1000 Unicode 码点、外键、三状态 NULL 组合及索引；没有版本/事务 PRAGMA |
+| [database/migrations/V2__m3_repair_order.sql](../../database/migrations/V2__m3_repair_order.sql) | 工单表唯一正式 SQL 来源；包含字段、四分类、1–1000 Unicode 码点、外键、三状态 NULL 组合及索引；版本/事务由初始化器管理 |
 | [app/m3/repository.py](../../app/m3/repository.py) | 保留 `create_repair_order` / `get_repair_order` 独立连接入口；`insert_repair_order` 接受调用者连接。006 新增 `list_owned_orders`、`find_visible_order` 连接内查询，SQL 限定本人/对象范围和输出列；不能将无授权 get_repair_order 直接暴露给 HTTP |
 | [app/m3/service.py](../../app/m3/service.py) | 创建仍用 BEGIN IMMEDIATE；`list_my_orders` / `read_order` 用只读连接 + BEGIN，在同一快照内检查 ACTIVE、真实权限并查询。`_require_active_user`、`_permissions_for` 分离身份有效性与权限；`_require_reporter` 保留为创建入口。房间规则集中在 `reportable_rooms` |
 | 上述 service / repository 的派单入口 | `dispatch_queue` / `list_repairers` 只读事务；`assign_order` 写事务。`eligible_repairers` 统一人员资格；`assign_reported_order` 只更新 id/status 匹配记录，调用者检查 rowcount 并提交。派单相关 `_schema_ready(..., assignment=True)` 额外检查 role 表 |
@@ -89,7 +91,7 @@ git diff origin/main...origin/m3/local-005-report-create
 | [my-orders.html](../../web/templates/m3/my-orders.html) / [order-detail.html](../../web/templates/m3/order-detail.html) / [orders.js](../../web/assets/m3/orders.js) / [orders.css](../../web/assets/m3/orders.css) | 本人列表与详情；安全文本、保留正文换行、北京时间、空/加载/失败状态。刷新鉴权失败时清除上次正文 |
 | [dispatch.html](../../web/templates/m3/dispatch.html) / [dispatch.js](../../web/assets/m3/dispatch.js) / [dispatch.css](../../web/assets/m3/dispatch.css) / [time.js](../../web/assets/m3/time.js) | 管理队列、状态筛选、带 label 的派单表单；time.js 从原查询页提取，查询与派单共用北京时间转换，没有新增依赖 |
 | [assigned.html](../../web/templates/m3/assigned.html) / [assigned.js](../../web/assets/m3/assigned.js) | 本人受理列表、筛选和开始按钮；复用 orders.css/time.js，四张既有 M3 页面新增入口。无浏览器身份开关 |
-| [tests/m3/conftest.py](../../tests/m3/conftest.py) | 临时迁移组装及真实共享数据夹具；只在 pytest 临时目录使用 V1 + 临时 V2，无正式版本占号 |
+| [tests/m3/conftest.py](../../tests/m3/conftest.py) | 临时迁移组装及真实共享数据夹具；从正式 V1/V2 复制到 pytest 临时目录，旧库 fixture 只应用正式 V1 |
 | [app/bootstrap.py](../../app/bootstrap.py) / [app/common/db.py](../../app/common/db.py) | 复用 `initialize_database(..., migrations_dir=...)` 及 `connect_database`，没有修改公共实现 |
 
 低层 repository 保留 `ValueError` / `sqlite3.IntegrityError` / `sqlite3.OperationalError`，不偷偷修库；005 创建服务与 M3Route 将明确输入/身份/依赖错误转换为下面的响应。未知数据库或代码异常记录服务端日志并返回不含内部细节的 500，不能一律伪装成 422/503。
@@ -124,7 +126,7 @@ git diff origin/main...origin/m3/local-005-report-create
 - 未知工单 404；已派单/维修中/重复请求或条件更新未命中 409 conflict；非法目标 422 invalid_repairer。超大路径 ID 按不存在处理，超大目标按非法资格处理，不绑定溢出。更新及提交错误回滚全部字段，真实锁超时 503 database_busy，未知错误 500；不把未知 SQL 故障伪装为输入错误。队列/候选只读 BEGIN，不取写锁，不写共享表。
 - GET `/m3/dispatch` 为公开页面壳，现有 M3 导航提供入口。队列/候选加载后仍由服务端重新授权；提交中禁用重复操作，成功/409 刷新队列，422 刷新候选；网络结果不明仅链接原工单详情核对，同一页面不会自动重发或再次提交。重新加载鉴权失败清除旧队列、候选和详情入口；没有浏览器测试身份开关。
 
-M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与公共迁移联调必须另行验收。原 PR #1 的通用 state_rules 已经 #12 合入，但尚未接入 `service.assign_order`。后续函数复用仍须保留事务内复核、条件 UPDATE 和 rowcount 检查。
+M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与公共迁移联调必须另行验收。状态规则已通过 PR #29 接入 `service.assign_order` 和 `service.start_repair`，仍须保留事务内复核、条件 UPDATE 和 rowcount 检查。
 
 ### 本人受理与开始维修（008）
 
@@ -134,7 +136,7 @@ M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与�
 - 同一 BEGIN IMMEDIATE 内依次验证用户与 start 权限（401/403，先于目标查询）、解析 ID/查询存在性（404）、本人受理（403）、ASSIGNED 状态（409），然后执行 `WHERE id=? AND status='ASSIGNED' AND assigned_to=?` 更新并要求 rowcount=1。REPORTED 因 assigned_to 为 NULL 按对象授权拒绝 403，不构造不合法状态记录。
 - 只改 status=IN_REPAIR、started_at、updated_at；两时间为同一个服务端 UTC 秒值，允许与派单/创建时间相同。派单字段、created_at 和正文保持原样。成功提交后 **200** 最小摘要，例如 `{"id":1,"status":"IN_REPAIR","started_at":"2026-11-18T15:00:00Z","updated_at":"2026-11-18T15:00:00Z"}`；没有读取权限的用户不会因此获得完整详情。超大 ID 404；未知异常 500、真实锁超时 503，更新/提交失败全部回滚。
 - GET `/m3/assigned` 是公开壳，数据与写操作均鉴权；页面显示只读记录、筛选、详情链接、北京时间，仅 can_start 的 ASSIGNED 显示按钮。提交中禁止重复；成功更新当前列表的状态/开始时间，筛选 ASSIGNED 时移出；409 重新查询，鉴权失败清除私有内容和操作入口。结果不明不自动重发，即使手动查询仍不会重发同一条结果不明的请求，提示核对当前状态。
-- 原 PR #1 的通用状态规则已经 #12 合入，但 `service.start_repair` 尚未调用它。后续可在对象授权后、状态检查处复用该函数；事务内重查、对象授权、条件 UPDATE 与 rowcount 不能移除。008 的原实现及本次接收均未安装正式 M3 迁移或授权。
+- 状态规则已由 PR #29 接入派单与开始维修；事务内重查、对象授权、条件 UPDATE 与 rowcount 仍不可移除。正式工单 schema 已由 V2 提供，但权限初始化仍未接入。
 
 错误形状统一为 `{"error":"<code>","message":"<中文说明>"}`，仅作用于上述 M3 路由：
 
@@ -155,14 +157,14 @@ M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与�
 3. 在同一个配置数据库应用正式迁移和授权初始化。`require_permission` 的认证时权限快照不能替代事务内复核；当前 `service._require_active_user` / `_permissions_for` 只读 `app_user`、`user_role`、`role_permission`、`permission`。未来共享层提供同连接校验能力时集中替换，保留创建与读取权限的独立要求。
 4. 移除测试边界替换后，用真实会话进行创建 201、查询 200、401/403/相同 404、撤权/禁用和事务验收。当前测试 `dependency_overrides` 仅在 `tests/m3/` 中装配，不是应用配置开关，不能部署为正常路径兜底。
 
-## 外部依赖与固定测试快照
+## 外部依赖与历史测试快照
 
-共享业务迁移尚未合入，M3 测试继续采用仓库 `lyjlyjlyjly/campus-seat-reservation`、提交 `dd7474918e9ca956e8fb2549fd6ea0ee1ac58042` 的原始 [database/migrations/V1__init.sql](https://github.com/lyjlyjlyjly/campus-seat-reservation/blob/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/database/migrations/V1__init.sql)，逐字节保存为 [tests/m3/fixtures/V1__init.sql](../../tests/m3/fixtures/V1__init.sql)。**只供测试，不是第二份正式 V1**；没有将其复制到公共迁移目录，也未复制 M2 业务实现或手写假用户/房间表。
+最初实现 M3 模块时，测试采用仓库 `lyjlyjlyjly/campus-seat-reservation`、提交 `dd7474918e9ca956e8fb2549fd6ea0ee1ac58042` 的原始 [database/migrations/V1__init.sql](https://github.com/lyjlyjlyjly/campus-seat-reservation/blob/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/database/migrations/V1__init.sql)，逐字节保存为 [tests/m3/fixtures/V1__init.sql](../../tests/m3/fixtures/V1__init.sql)。它保留为历史来源快照，不再参与当前测试执行；当前测试从 `database/migrations/` 复制正式历史。
 
 - 源 schema 版本：1；大小：3588 字节；Git blob：`9e811019bda02bb8a2fefac2712ec1fe6fb96a61`。
 - SHA-256：`a23f6dbaed498d2bfda0d5942306a6d3535b8bf8f724ed0401474ac57259d319`。测试组装前实际校验，根 `.gitattributes` 保持 SQL 为 LF；更新依赖须重新记录来源及校验，不能静默改快照。
 - 只读字段：`app_user(id, status, display_name)`（ACTIVE 有效）；`role(id, code)`、`permission(id, code)`、`user_role(user_id, role_id)`、`role_permission(role_id, permission_id)`；`room(id, name, is_active)`，capacity 是共享字段但不参与 M3 资格校验。候选要求 role.code=repairer，权限按实际角色组合查询。工单的 reporter/assignee/assigner 引用真实 app_user，room_id 引用真实 room；ON DELETE RESTRICT 保留历史。外键不能代替身份、ACTIVE、功能权限或对象授权。
-- 认证参考同提交的 [app/d/auth/dependencies.py](https://github.com/lyjlyjlyjly/campus-seat-reservation/blob/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/app/d/auth/dependencies.py)：`current_user`、`require_permission(code)`；[app/d/auth/users.py](https://github.com/lyjlyjlyjly/campus-seat-reservation/blob/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/app/d/auth/users.py)：`SessionUser(id, username, display_name, roles, permissions)`，会话 Cookie 为 campus_session。这些认证实现尚未合入当前 main，也没有完成 M3 真实登录联调。
+- 认证参考同提交的 [app/d/auth/dependencies.py](https://github.com/lyjlyjlyjly/campus-seat-reservation/blob/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/app/d/auth/dependencies.py)：`current_user`、`require_permission(code)`；[app/d/auth/users.py](https://github.com/lyjlyjlyjly/campus-seat-reservation/blob/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/app/d/auth/users.py)：`SessionUser(id, username, display_name, roles, permissions)`，会话 Cookie 为 campus_session。G2 实现已随 PR #28 合入；M3 真实登录及 repair 权限联调仍待完成。
 - 当前共享读取集中在 `identity.authenticated_reporter`、`service._require_active_user` / `_permissions_for` 与 `service.reportable_rooms`。不修改共享身份、授权或空间数据；五个 M3 权限仅在测试临时库初始化，正式初始化仍由整合人员执行。
 
 ## 暂定规则与可调整位置
@@ -187,16 +189,16 @@ M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与�
 
 ## 正式接入步骤与责任
 
-1. 整合人员核对最新 main 的完整迁移历史、用户/角色/房间实际字段及共享认证入口。已有正式迁移时优先使用它们验证，不把测试快照拷回公共目录，不修改已提交 V1；与当前快照不同的部分显式适配并补测试。
-2. 分配真实新迁移编号和编写人，将已经验证的 M3 SQL **迁入公共迁移目录**。同一接入变更删除 `app/m3/sql/repair_order.sql` 的副本并更新本文件、测试 SQL 引用，明确公共版本迁移是唯一维护位置，避免双份 SQL 分叉。之后 schema 变化新增版本，不重写已提交迁移。
-3. 测试改为组合正式完整迁移历史，移除对旧快照的运行依赖；核验空库、旧库升级、重复执行、真实数据保留和所有约束，不能仅改预期版本号使测试通过。具体修改 `tests/m3/conftest.py` 的 M3_SQL、migrations_dir/v1_database/database 夹具，以及 `tests/m3/test_schema.py` 的版本/升级断言；正式初始化权限后，还要让 M3 测试权限装配按角色/权限 code 解析实际 ID，不能继续假定权限表为空或硬编码 ID 未被占用。
+1. LOCAL-016 已核对最新 main 及远端迁移分支，保留 V1 并将既有工单 DDL 接入 V2；不修改已提交 V1。
+2. 工单迁移的唯一维护位置为 `database/migrations/V2__m3_repair_order.sql`；模块 SQL 副本已移除。
+3. M3 schema 测试已从正式 V1/V2 迁移文件建立隔离副本，覆盖空库、V1 升级、重复执行、数据保留和约束。五项权限尚未初始化；以后接入时，M3 权限夹具需按权限 code 解析 ID，不能假定权限表为空或硬编码 ID 未被占用。
 4. 权限初始化由迁移/整合负责人按 G2 确认的五权限映射写入正式后续版本，保留原 room 授权；不由 M3 请求写授权表。共享测试由其负责人调整，具体位置如下；M3 不替其他成员直接修改。
 5. 005–008 已实现创建、查询、手动派单和开始维修，正式接入时完成上述 G2 装配和真实会话验收；008 本身没有新增表或迁移。核对 repairer/五权限初始化，保留派单资格与开始权限的区别。核对 M3Route 在共享错误处理器存在时保持局部响应及派单/开始各自校验提示，避免双层包装。需求基线依据实际合入及验证证据维护，分别记录模块能力、公共接入和人工验收，不能仅凭代码合入就宣布整条业务链已交付。
 
 | 测试位置 / 责任 | 正式接入时调整与保留 |
 |---|---|
 | 固定参考提交的 [tests/d/test_auth_schema.py](https://github.com/lyjlyjlyjly/campus-seat-reservation/blob/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/tests/d/test_auth_schema.py)，G2 / 迁移负责人 | `test_d_r03_seed_runs_twice_without_duplicates` 的正式版本=1、permission=2、role_permission=4；固定授权测试的全表四行，以及 student 的 rows==[]。改为核对正式迁移、完整获准映射及幂等；仍断言原 room:apply/room:approve 授权不扩大，student 不能 room:apply。该文件尚不在 008 中 |
-| [tests/m3/conftest.py](../../tests/m3/conftest.py)、[test_schema.py](../../tests/m3/test_schema.py)、[test_report_create.py](../../tests/m3/test_report_create.py) 及各 API 权限夹具，M3 / 整合人员 | 用正式迁移源验证空库/旧库升级，保留真实共享数据逐行比较、外键、非法状态组合、只缺共享依赖时的拒绝用例；测试账号及特定权限组合仍只写临时库 |
+| [tests/m3/conftest.py](../../tests/m3/conftest.py)、[test_schema.py](../../tests/m3/test_schema.py)、[test_report_create.py](../../tests/m3/test_report_create.py) 及各 API 权限夹具，M3 / 整合人员 | schema 测试已用正式迁移源验证空库/V1 升级，保留真实共享数据逐行比较、外键、非法状态组合、只缺共享依赖时的拒绝用例；测试账号及特定权限组合仍只写临时库。加入正式权限后按 code 解析 ID |
 | [tests/test_app.py](../../tests/test_app.py)、[tests/test_bootstrap.py](../../tests/test_bootstrap.py)，共享测试负责人 | 这里的 0/1/2 多数来自显式临时探针迁移，不能因正式版本增加就全局替换数字。保留空迁移、事务回滚、健康检查报告实际版本的语义；真实基线测试另覆盖正式历史 |
 
 ### 需求追踪的记录口径
@@ -209,7 +211,7 @@ M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与�
 | M3-R02 | 007 提供手动派单模块，历史测试见该批 spec，本次 CI 见整合 PR；真实登录、候选资格与并发/重复拒绝的公共整合验收仍需单独记录 |
 | M3-R03（首阶段） | 008 提供 ASSIGNED → IN_REPAIR 及模块流程，历史测试与本次整合 CI 分别引用；待验收/完成/退回等仍延期，不标记全部状态流转完成 |
 | D-R01 / D-R02 / D-R03 / D-R04 | 分别由认证、权限、空间/迁移及公共页面负责人记录真实接入、初始化和页面验收。M3 只提供依赖及本模块证据，不据此宣称公共层整体完成 |
-| 行为与故意破坏实验、schema 演进演示 | 引用 [006 spec](../specs/M3-LOCAL-006-order-queries.md) 的隔离破坏→失败→恢复记录；正式空库重放/旧库升级须补整合记录，不能用模块临时 V2 预占或代替正式演进 |
+| 行为与故意破坏实验、schema 演进演示 | 引用 [006 spec](../specs/M3-LOCAL-006-order-queries.md) 的隔离破坏→失败→恢复记录；正式空库重放与 V1 升级行为证据见 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md)，课程演示与人工验收仍待完成 |
 | M3-R04/R05/R06 及 R01 座位、R03 后续状态 | 保留延期范围和原因；本轮没有超时、评价、M1 联动或座位实现 |
 
 ## 可复现验证与接入后清单
@@ -233,15 +235,15 @@ HTTP 启动检查和浏览器工具可用性记录见 008 spec。HTTP 200、HTML
 
 008 在 2026-11-18 的记录显示：本人受理列表、开始操作及模块内报修→派单→维修中流程通过；具体命令、数量及 HTTP/浏览器工具证据保留在 008 spec。该流程使用真实权限/SQL/事务及测试外部身份边界，不是共享登录联调。当时浏览器工具 native pipe 不可用，两个临时 HTTP 服务随后停止；这些是历史环境记录，不推定当前工具或进程状态。真实浏览器验收仍待完成。009 的源码哈希与文档复核记录保留在 009 spec，不改记为本次重新执行。
 
-本机查看页面：在项目根目录运行 `.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload`，打开 `http://127.0.0.1:8000/m3/assigned`，其余 M3 页面导航也可进入。当前正常基线必须显示认证未接入、拒绝数据读取及提交，不提供演示身份开关。正向模块行为可复现 `.\.venv\Scripts\python.exe -m pytest tests/m3/test_start_repair.py -q`；真实浏览器报修→派单→开始需完成上述登录、授权和正式迁移后再验收。
+本机查看页面：在项目根目录运行 `.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload`，打开 `http://127.0.0.1:8000/m3/assigned`，其余 M3 页面导航也可进入。先通过 `/m2/login` 建立真实会话；因正式库尚无 `repair:*` 权限映射，M3 业务请求仍会被拒绝，不提供演示身份开关。正向模块行为可复现 `.\.venv\Scripts\python.exe -m pytest tests/m3/test_start_repair.py -q`；真实浏览器报修→派单→开始还需权限初始化和人工验收。
 
 测试使用真实 SQL/初始化器/连接，不 mock 数据库；fixture 的虚构用户没有登录用途，既有 M2 申请记录只存在于临时库中，用于证明升级未破坏业务数据。临时故障触发器仅用于证明 repository 事务回滚，不进入应用 SQL。
 
 ### 公共整合与浏览器验收（以下均待执行）
 
-前置条件：整合人员已复核 PR 目标与完整差异，接入 G2 真正的会话及应用装配、正式迁移和获准的五权限映射，更新上述测试夹具。使用专用验收库和虚构但**可以真实登录**的账号 R1/R2（报修人）、A（派单人员）、T1/T2（维修人员），另备仅读取、仅开始或无权限的隔离验收账号/角色组合。不得启用 dependency_overrides、请求用户 ID 或浏览器假登录开关；不在默认开发库做故障实验。
+前置条件：LOCAL-016 的 V2 已合入并通过 PR 检查，按 G2 确认的五权限映射接入授权迁移，更新 M3 权限 fixture。使用专用验收库和虚构但**可以真实登录**的账号 R1/R2（报修人）、A（派单人员）、T1/T2（维修人员），另备仅读取、仅开始或无权限的隔离验收账号/角色组合。不得启用 dependency_overrides、请求用户 ID 或浏览器假登录开关；不在默认开发库做故障实验。
 
-正式迁移接入后，在项目根的新 PowerShell 窗口创建专用空库并重复初始化（**尚未执行公共整合验收**；当前默认迁移目录不会自动安装 M3，不能提前据此宣布验收通过）：
+本分支正式迁移接入后，在项目根的新 PowerShell 窗口创建专用空库并重复初始化（**尚未执行公共整合验收**；schema 可创建工单，但 M3 权限仍未初始化）：
 
 ```powershell
 $m3CheckDir = Join-Path $env:TEMP ("m3-integration-" + [guid]::NewGuid().ToString("N"))
@@ -262,7 +264,7 @@ $env:CAMPUS_DATABASE_PATH = $m3CheckDb
 
 | 状态 / 验收项 | 执行步骤（前置条件） | 预期与应保留证据 |
 |---|---|---|
-| 待执行：正式空库与重复迁移 | 重放正式历史两次；检查 user_version、外键和工单表；运行已切换正式迁移源的 schema/repository 测试 | 版本等于实际最高正式版本，第二次不重复迁移或丢数据；工单为空；非法外键、分类、长度、NUL、NULL 状态/字段组合仍拒绝 |
+| 待执行：真实公共初始化与重复迁移验收 | 专用空库重放正式历史两次；检查 user_version、外键和工单表；本地 schema/repository 行为测试记录在 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md) | 版本等于实际最高正式版本，第二次不重复迁移或丢数据；工单为空；非法外键、分类、长度、NUL、NULL 状态/字段组合仍拒绝 |
 | 待执行：旧库升级 | 在旧基线专用库保存用户、房间和合法 M2 业务记录；停止写入取得一致备份，将副本放入验收目录。逐表保存原行，向副本执行 `python -m app.bootstrap --database <副本绝对路径>` 两次 | 用户/房间/M2 原行业务值逐项保留，原权限不丢失；新增授权符合批准映射。升级后经真实接口建单再初始化，工单也保留；记录版本、比较结果和命令 |
 | 待执行：真实身份及权限 | 通过 G2 登录 R1/A/T1，确认服务端会话；退出后请求 API。核对五权限及角色映射，重复授权初始化 | 有效用户通过；未登录/失效会话 401，ACTIVE 但缺功能权限 403，缺依赖 503；无自动授权、假身份或重复映射。记录账号代号与结果，不记录令牌/密码 |
 | 待执行：房间报修 | R1 在 `/m3/report` 选择普通/停借房间提交；测试空白、未知房间/分类、额外 reporter_id/seat_id、描述 1/1000/1001、中文/非 BMP/换行/NUL | 合法 201，新连接读到本人名下 REPORTED、四个派单/维修字段 NULL；停借房间按暂定规则允许。非法 422 且工单数不增，服务端决定身份/时间 |
@@ -270,12 +272,12 @@ $env:CAMPUS_DATABASE_PATH = $m3CheckDb
 | 待执行：派单资格 | A 在 `/m3/dispatch` 把 R1 工单派给 T1；尝试不存在、禁用、无 repairer 角色或无 start 权限目标。加载候选后在验收库撤权/移除角色再提交 | 候选只含 ACTIVE + repairer + start；合法 200 / ASSIGNED、assigned_by=A、assigned_to=T1、派单/更新时间相同、started_at NULL。非法目标 422，所有原字段不变；旧候选不能绕过复核 |
 | 待执行：本人受理与开始 | 分别给 T1/T2 派单，打开 `/m3/assigned` 并筛选；T1 对本人单 POST `/m3/work-orders/{id}/start`，体为 `{}`；T2/A 尝试代操作 | 列表只含本人受理。仅 read_assigned 可查不能开始；仅 start 的实际受理人可开始但不能隐式读详情；缺 start 为 403，有 start 的非受理人仍 403。合法 200 只四字段摘要、IN_REPAIR、两时间相同，原派单和正文不变 |
 | 待执行：重复、撤权及禁用 | 重复派单/开始；加载页面后撤销操作者权限或禁用再提交；从两个真实会话并发操作同一对象；发送非空 start 体及超大 ID | 重复 409、不覆盖首次时间；禁用 401/撤权 403，在新事务中复核；并发最多一次成功，其余 409 或锁超时 503。非法体 422、超大目标 404；REPORTED 开始按对象授权拒绝 |
-| 待执行：锁与失败回滚 | 正式迁移夹具适配后运行下方故障回归：独立连接持有锁，测试触发器/延迟外键制造 UPDATE/COMMIT 失败 | 锁 503 database_busy，未知故障 500；包括 updated_at、started_at 的全行及辅助写入均回滚，无 SQL/路径泄漏。故障装置仅在临时测试库 |
+| 待执行：锁与失败回滚 | 运行下方模块故障回归：独立连接持有锁，测试触发器/延迟外键制造 UPDATE/COMMIT 失败 | 锁 503 database_busy，未知故障 500；包括 updated_at、started_at 的全行及辅助写入均回滚，无 SQL/路径泄漏。故障装置仅在临时测试库 |
 | 待执行：真实浏览器 | 逐页操作加载、空/成功/失败和筛选；输入 HTML 字面量、中文、emoji、换行；核对时间与 API UTC+8，触发 401/403、409、422 | HTML 不执行，换行保留、字数按码点；列表/详情/派单/受理显示北京时间，创建回执 UTC 与详情代表同一时刻。错误可读，刷新鉴权失败清除私有工单/操作入口，提交中防重复 |
 | 待执行：结果不明 | 专用浏览器让 POST 发出后丢失响应或断网，观察 Network 请求数，再按提示手动查询 | 不自动重发、不先宣称成功/失败；创建不认领最新工单，派单/开始核对原工单。保留无凭据操作记录，Node/HTTP 不能替代本项 |
 | 待执行：真实账号流程 | R1 登录报修 → A 派给 T1 → T1 开始 → R1 查详情、A 查 IN_REPAIR 队列；R2/T2 验证隔离 | 同一工单 REPORTED→ASSIGNED→IN_REPAIR，身份与持久化一致，秒级时间允许相等；记录实际整合 SHA、库版本、CI、验收人/时间及未通过项，不预填通过 |
 
-故障回归及模块流程命令（整合后先完成正式迁移夹具适配；仍是模块自动测试，真实账号流程单独执行）：
+故障回归及模块流程命令（仍是模块自动测试，真实账号流程单独执行）：
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests/m3/test_report_create.py tests/m3/test_assignment.py tests/m3/test_start_repair.py -k "lock or failed_real_sql_transaction or real_update or two_" -q

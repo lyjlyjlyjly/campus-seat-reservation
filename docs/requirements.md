@@ -2,11 +2,11 @@
 
 基线日期：2026-10-20。来源：[课程任务书](Pj-任务书.md)、[PJ 计划书](PJ-计划书.md)。本文件维护需求状态、首轮实现范围与证据；集成顺序和公共依赖见 [架构](architecture.md)。
 
-状态更新：2026-12-03。下表维护各需求的实现范围、未完成事项及证据；完整业务链仍待公共接入与人工验收。
+状态更新：2026-12-04。下表维护各需求的实现范围、未完成事项及证据；完整业务链仍待公共接入与人工验收。
 
 ## 当前整合状态
 
-main 已包含共享 V1 schema、种子和 M3 首阶段源码。G2 会话认证与 M2 申请审批实现已整理到 LOCAL-012 候选分支，待跨组评审、PR CI 与人工验收；M3 正式工单迁移、repair 权限初始化、真实账号联调和浏览器人工验收仍待完成。
+main 已包含共享 V1 schema、种子和 M3 首阶段源码。本 LOCAL-016 分支新增 V2 M3 工单迁移，待跨组评审与 PR CI；G2 会话认证与 M2 申请审批的合入和验收状态见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)。M3 repair 权限初始化、真实账号联调和浏览器人工验收仍待完成。
 
 此前整合批次及其 PR/CI 记录见 [LOCAL-010](specs/LOCAL-010-branch-integration.md)；本次 G2 候选分支的范围与待验收项见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)。源码合入和 CI 通过不代表公共契约已批准或人工验收完成。
 
@@ -47,9 +47,9 @@ main 已包含共享 V1 schema、种子和 M3 首阶段源码。G2 会话认证�
 
 | ID | 需求 | Given–When–Then 验收 | 本轮安排 | 实现 / 测试 / PR |
 |---|---|---|---|---|
-| M3-R01 | 文字报修 | Given 登录用户和有效房间/座位，When 提交类型及描述，Then 创建 REPORTED 工单；未知位置、缺少必填信息时拒绝。 | 房间文字报修、创建及本人查询源码已合入；公共接入与人工验收待完成；座位、图片未实现 | [文本规范化](specs/M3-LOCAL-003-report-validation.md)、[持久化](specs/M3-LOCAL-004-persistence.md)、[创建](specs/M3-LOCAL-005-report-create.md)、[本人查询](specs/M3-LOCAL-006-order-queries.md)；PR #18/#19 的 CI 证据见 [LOCAL-010](specs/LOCAL-010-branch-integration.md) |
-| M3-R02 | 手动派单 | Given REPORTED 工单与合法维修人员，When 管理员指派，Then 记录受理人并进入 ASSIGNED；无权限者不能派单。 | 模块源码已合入；公共接入和人工验收待完成 | [M3-LOCAL-007](specs/M3-LOCAL-007-manual-assignment.md)、[PR #20](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/20)；正式 repair:assign、人员资格与真实登录仍待联调 |
-| M3-R03 | 工单状态流转 | Given 已派单工单，When 授权人员开始维修，Then ASSIGNED→IN_REPAIR；非法跳转被拒绝且原状态不变。 | 首阶段源码已合入；公共接入和人工验收待完成；待验收/完成/退回延期 R1 | [状态规则](specs/M3-LOCAL-002-state-transitions.md)、[M3-LOCAL-008](specs/M3-LOCAL-008-start-repair.md)、[PR #21](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/21)；首阶段包含本人受理与 ASSIGNED→IN_REPAIR，不代表全部状态流转交付 |
+| M3-R01 | 文字报修 | Given 登录用户和有效房间/座位，When 提交类型及描述，Then 创建 REPORTED 工单；未知位置、缺少必填信息时拒绝。 | 房间文字报修、创建及本人查询源码已合入；本 LOCAL-016 分支新增 V2 工单表，待评审与 CI；repair 权限、真实账号联调与人工验收待完成；座位、图片未实现 | [正式迁移与测试](specs/LOCAL-016-m3-repair-order-migration.md)、[文本规范化](specs/M3-LOCAL-003-report-validation.md)、[持久化](specs/M3-LOCAL-004-persistence.md)、[创建](specs/M3-LOCAL-005-report-create.md)、[本人查询](specs/M3-LOCAL-006-order-queries.md)；模块代码 CI 证据见 [LOCAL-010](specs/LOCAL-010-branch-integration.md) |
+| M3-R02 | 手动派单 | Given REPORTED 工单与合法维修人员，When 管理员指派，Then 记录受理人并进入 ASSIGNED；无权限者不能派单。 | 模块源码已合入；本 LOCAL-016 分支新增正式工单表，待评审与 CI；公共授权、真实账号联调和人工验收待完成 | [M3-LOCAL-007](specs/M3-LOCAL-007-manual-assignment.md)、[PR #20](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/20)、[LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)；正式 repair:assign、人员资格与真实登录仍待联调 |
+| M3-R03 | 工单状态流转 | Given 已派单工单，When 授权人员开始维修，Then ASSIGNED→IN_REPAIR；非法跳转被拒绝且原状态不变。 | 首阶段源码已合入；本 LOCAL-016 分支新增正式三状态工单表，待评审与 CI；待验收/完成/退回延期 R1 | [状态规则](specs/M3-LOCAL-002-state-transitions.md)、[M3-LOCAL-008](specs/M3-LOCAL-008-start-repair.md)、[PR #21](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/21)、[LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)；首阶段包含本人受理与 ASSIGNED→IN_REPAIR，不代表全部状态流转交付 |
 | M3-R04 | 超时升级 | Given 已超过获准派单/维修时限的工单，When 超时处理，Then 按确认规则升级且可追溯；通知方式待确认。 | 延期 R1 | — |
 | M3-R05 | 验收与评价 | Given 待验收工单，When 报修人验收，Then 通过后 DONE 并可保存 1–5 星评价，失败退回 IN_REPAIR；他人不可验收。 | 延期 R1 | — |
 | M3-R06 | 维修下架座位及恢复 | Given 合法维修工单，When 经 HTTP 进入维修/验收完成，Then M1 下架/恢复座位，失败和重试符合冻结契约。 | 延期 R1；见 ADR-003 | — |
@@ -72,7 +72,7 @@ main 已包含共享 V1 schema、种子和 M3 首阶段源码。G2 会话认证�
 | 仓库骨架与协作规则 | 可启动入口、三组目录、规则和 Note、统一 CI 检查、按三组绘图；实际验收见 spec。 | [SPEC-000](specs/000-repository-bootstrap.md)，待人工验收 |
 | 正式公共层与技术决策 | 真实三组确认，ADR 状态有证据，成员与目录映射可追溯。 | [决策索引](decisions/README.md)，尚待确认 |
 | 测试部署、生产审批与回滚 | 检查后自动部署测试环境；人工发布生产、可追溯版本和数据库备份/回滚演练。 | 本轮延期，见 [发布安排](release-process.md) |
-| schema 演进演示 | 从空库重放真实业务迁移，再展示一次新增版本和兼容性处理。 | 初始化入口已有；正式 V1 待评审合入，M3 正式迁移及旧库升级验收待完成 |
+| schema 演进演示 | 从空库重放真实业务迁移，再展示一次新增版本和兼容性处理。 | 本 LOCAL-016 分支新增 V2 工单表迁移；空库与 V1 升级行为见 [LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)，待评审、CI、课程展示和人工验收 |
 | 行为与故意破坏实验 | 每个业务模块有真实测试，至少一次破坏规则导致测试失败并恢复。 | G2/M3 来源规格保留原日期的实验记录；本轮未重做，M1 尚待实现与留证；基础设施检查和模块 CI 不替代人工验收 |
 
 ## 更新规则与风险
