@@ -1,5 +1,7 @@
 # M3-LOCAL-004：模块工单持久化
 
+2026-12-04 LOCAL-016 整合说明：原模块 SQL `app/m3/sql/repair_order.sql` 已迁入 [正式 V2 迁移](../../database/migrations/V2__m3_repair_order.sql)，并作为工单表唯一维护位置；M3 测试改用正式迁移链。该历史任务正文记录的是迁移前的模块实现与临时夹具，不代表 SQL 副本仍存在。
+
 2026-11-27 整合说明：以下范围、确认与验证属于原任务；本次合入情况见 [LOCAL-010](LOCAL-010-branch-integration.md)。原 Review1 计划已删除，现行范围由需求基线维护；模块 SQL 仍未作为正式迁移安装。
 
 ## 范围与授权

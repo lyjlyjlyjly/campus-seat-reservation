@@ -1,5 +1,4 @@
--- M3 待整合 SQL 源；不是公共迁移版本，不自行管理事务或 user_version。
--- 正式接入步骤与暂定契约：docs/m3/INTEGRATION.md。
+-- M3 正式工单表；权限映射由后续经 G2 确认的迁移负责。
 CREATE TABLE repair_order (
     id INTEGER PRIMARY KEY,
     reporter_id INTEGER NOT NULL REFERENCES app_user(id) ON DELETE RESTRICT,

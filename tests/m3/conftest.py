@@ -1,4 +1,4 @@
-"""仅在临时数据库使用原始共享 V1；测试版本号不是正式迁移编号。"""
+"""从正式迁移文件创建隔离测试库；不读写默认开发数据库。"""
 
 import hashlib
 from pathlib import Path
@@ -11,26 +11,28 @@ from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
 
 
-V1_SNAPSHOT = Path(__file__).parent / "fixtures" / "V1__init.sql"
 V1_SHA256 = "a23f6dbaed498d2bfda0d5942306a6d3535b8bf8f724ed0401474ac57259d319"
-M3_SQL = PROJECT_ROOT / "app" / "m3" / "sql" / "repair_order.sql"
+SOURCE_MIGRATIONS = PROJECT_ROOT / "database" / "migrations"
+V1_MIGRATION = SOURCE_MIGRATIONS / "V1__init.sql"
 
 
 @pytest.fixture
 def migrations_dir(tmp_path):
-    assert hashlib.sha256(V1_SNAPSHOT.read_bytes()).hexdigest() == V1_SHA256
+    """复制完整正式迁移链到隔离测试目录。"""
+    assert hashlib.sha256(V1_MIGRATION.read_bytes()).hexdigest() == V1_SHA256
     directory = tmp_path / "migrations"
     directory.mkdir()
-    shutil.copyfile(V1_SNAPSHOT, directory / "V1__init.sql")
-    shutil.copyfile(M3_SQL, directory / "V2__m3_test_only.sql")
+    for migration in sorted(SOURCE_MIGRATIONS.glob("V*.sql")):
+        shutil.copyfile(migration, directory / migration.name)
     return directory
 
 
 @pytest.fixture
 def v1_database(tmp_path):
+    """从已提交的 V1 创建旧库，用于测试升级。"""
     directory = tmp_path / "v1_only"
     directory.mkdir()
-    shutil.copyfile(V1_SNAPSHOT, directory / "V1__init.sql")
+    shutil.copyfile(V1_MIGRATION, directory / "V1__init.sql")
     database = tmp_path / "campus.sqlite3"
     assert initialize_database(database, migrations_dir=directory) == 1
     with connect_database(database) as connection:

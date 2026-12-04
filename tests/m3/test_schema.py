@@ -139,7 +139,7 @@ def test_m3_r03_invalid_update_rolls_back_the_entire_transaction(database, inser
 
 def test_m3_r01_failed_module_migration_keeps_v1_and_removes_partial_schema(v1_database, migrations_dir):
     before = shared_rows(v1_database)
-    migration = migrations_dir / "V2__m3_test_only.sql"
+    migration = migrations_dir / "V2__m3_repair_order.sql"
     with migration.open("a", encoding="utf-8") as stream:
         stream.write("\nINSERT INTO intentionally_missing_table VALUES (1);\n")
     with pytest.raises(MigrationError):
