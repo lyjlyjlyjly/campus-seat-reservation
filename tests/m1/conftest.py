@@ -1,10 +1,10 @@
-"""M1 预约测试使用真实 V1 与临时版本的候选预约迁移。"""
+"""M1 预约测试使用正式迁移历史与临时版本的候选预约迁移。"""
 
 from shutil import copyfile
 
 import pytest
 
-from app.bootstrap import initialize_database
+from app.bootstrap import MIGRATIONS_DIR, find_migrations, initialize_database
 from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
 
@@ -13,8 +13,14 @@ from app.common.db import connect_database
 def booking_migrations(tmp_path):
     migrations = tmp_path / "booking_migrations"
     migrations.mkdir()
-    copyfile(PROJECT_ROOT / "database/migrations/V1__init.sql", migrations / "V1__init.sql")
-    copyfile(PROJECT_ROOT / "app/m1/sql/reservations.sql", migrations / "V2__m1_test_only.sql")
+    formal = find_migrations(MIGRATIONS_DIR)
+    for _, path in formal:
+        copyfile(path, migrations / path.name)
+    next_version = len(formal) + 1
+    copyfile(
+        PROJECT_ROOT / "app/m1/sql/reservations.sql",
+        migrations / f"V{next_version}__m1_test_only.sql",
+    )
     return migrations
 
 

@@ -1,13 +1,11 @@
 """M1 报修入口到真实 M3 API、服务与 SQLite 的集成测试。"""
 
 from html.parser import HTMLParser
-from shutil import copyfile
 
 import pytest
 from starlette.exceptions import HTTPException
 
 from app.bootstrap import initialize_database
-from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
 from app.m3.identity import authenticated_reporter
 
@@ -34,12 +32,8 @@ def report_endpoints(client):
 
 
 @pytest.fixture
-def repair_database(settings, tmp_path):
-    migrations = tmp_path / "m3_integration_migrations"
-    migrations.mkdir()
-    copyfile(PROJECT_ROOT / "database/migrations/V1__init.sql", migrations / "V1__init.sql")
-    copyfile(PROJECT_ROOT / "app/m3/sql/repair_order.sql", migrations / "V2__m3_test_only.sql")
-    initialize_database(settings.database_path, migrations_dir=migrations)
+def repair_database(settings):
+    initialize_database(settings.database_path)
     with connect_database(settings.database_path) as db:
         db.executemany(
             "INSERT INTO app_user (id, username, password_hash, display_name) VALUES (?, ?, ?, ?)",
