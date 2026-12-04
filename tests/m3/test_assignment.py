@@ -63,6 +63,10 @@ def assign(client, order_id, target=4):
     return client.post(f'/m3/work-orders/{order_id}/assign', json={'assigned_to':target})
 
 
+def reassign(client, order_id, target=5):
+    return client.post(f'/m3/work-orders/{order_id}/reassign', json={'assigned_to':target})
+
+
 def snapshot(database):
     with connect_database(database, read_only=True) as connection:
         return [tuple(row) for row in connection.execute('SELECT * FROM repair_order ORDER BY id')]
@@ -188,6 +192,78 @@ def test_m3_r02_duplicate_and_in_repair_conflict_preserve_every_field(dispatch_c
         assert response.status_code == 409 and response.json()['error'] == 'conflict'
         assert response.json()['message'] == '工单状态已变化，仅已报修工单可以派单，请刷新详情'
     assert snapshot(database) == before
+
+
+def test_m3_r03_reassignment_commits_only_current_assignment_fields(dispatch_client, dispatch_data, database):
+    order_id = dispatch_data['assigned']
+    before = get_repair_order(database, order_id)
+    start = datetime.now(timezone.utc).replace(microsecond=0)
+    response = reassign(dispatch_client, order_id)
+    end = datetime.now(timezone.utc).replace(microsecond=0)
+    assert response.status_code == 200
+    after = get_repair_order(database, order_id)
+    assert set(response.json()) == set(after) | {'room_name'}
+    assert all(response.json()[key] == value for key, value in after.items())
+    assert after['status'] == 'ASSIGNED' and after['assigned_to'] == 5 and after['assigned_by'] == 3
+    assert after['assigned_at'] == after['updated_at']
+    assert start <= datetime.strptime(after['assigned_at'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc) <= end
+    changed = {'assigned_to','assigned_by','assigned_at','updated_at'}
+    assert {key:value for key,value in after.items() if key not in changed} == {key:value for key,value in before.items() if key not in changed}
+    assert after['assigned_at'] >= before['assigned_at']
+
+
+def test_m3_r03_reassignment_same_target_or_wrong_state_preserves_every_field(dispatch_client, dispatch_data, database):
+    before = snapshot(database)
+    cases = [
+        (dispatch_data['assigned'], 4, '所选维修人员已是当前受理人'),
+        (dispatch_data['first'], 5, '仅已派单且尚未开始维修的工单可以重新指派'),
+        (dispatch_data['repair'], 5, '仅已派单且尚未开始维修的工单可以重新指派'),
+    ]
+    for order_id, target, message in cases:
+        response = reassign(dispatch_client, order_id, target)
+        assert response.status_code == 409 and response.json()['error'] == 'conflict'
+        assert response.json()['message'] == message
+        assert snapshot(database) == before
+
+
+@pytest.mark.parametrize('target', [99999,9,6,7,3,2**80])
+def test_m3_r03_ineligible_reassignment_target_preserves_every_field(dispatch_client, dispatch_data, database, target):
+    before = snapshot(database)
+    response = reassign(dispatch_client, dispatch_data['assigned'], target)
+    assert response.status_code == 422 and response.json()['error'] == 'invalid_repairer'
+    assert snapshot(database) == before
+
+
+def test_m3_r03_reassignment_authorization_precedes_object_lookup(dispatch_client, dispatch_identity, dispatch_data, database):
+    before = snapshot(database)
+    dispatch_identity['id'] = 2
+    for order_id in [dispatch_data['assigned'], 99999]:
+        response = reassign(dispatch_client, order_id)
+        assert response.status_code == 403 and response.json()['error'] == 'forbidden'
+    assert snapshot(database) == before
+
+
+def test_m3_r03_concurrent_reassignments_leave_one_complete_current_assignment(dispatch_app, dispatch_data, database):
+    with connect_database(database) as connection:
+        # 6 已有 repairer 角色；为并发测试补充来自独立角色的 repair:start。
+        connection.execute("INSERT INTO user_role SELECT 6,id FROM role WHERE code='teacher'")
+    barrier = Barrier(2)
+
+    def compete(target):
+        with TestClient(dispatch_app) as client:
+            barrier.wait(timeout=10)
+            response = reassign(client, dispatch_data['assigned'], target)
+            return target, response.status_code, response.json()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(compete, [5,6]))
+    successful = [result for result in results if result[1] == 200]
+    assert successful
+    assert all(result[1] in (200,503) for result in results)
+    saved = get_repair_order(database, dispatch_data['assigned'])
+    assert saved['status'] == 'ASSIGNED' and saved['assigned_to'] in [result[0] for result in successful]
+    assert saved['assigned_by'] == 3 and saved['assigned_at'] == saved['updated_at'] and saved['started_at'] is None
+    assert any(result[2]['assigned_to'] == saved['assigned_to'] for result in successful)
 
 
 @pytest.mark.parametrize('payload', [{'assigned_to':value} for value in [True,False,4.0,'4',None,0,-1,[],{}]] + [{}, {'assigned_to':4,'assigned_by':1}, {'assigned_to':4,'status':'ASSIGNED'}, {'assigned_to':4,'assigned_at':'x'}, {'assigned_to':4,'updated_at':'x'}, {'assigned_to':4,'reporter_id':1}])

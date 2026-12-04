@@ -1,6 +1,6 @@
 # M3 整合交接（唯一维护入口）
 
-2026-12-04 LOCAL-016 更新：本分支新增 `database/migrations/V2__m3_repair_order.sql` 作为工单表的唯一正式 SQL 来源；M3 schema 测试从完整正式迁移链构建隔离库，并覆盖 V1 升级。V2 不含 `repair:*` 权限，真实共享登录、权限初始化与浏览器验收仍待后续接入。实现和本地验证记录见 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md)。
+2026-12-04 LOCAL-018 更新：PR #32 已将 `database/migrations/V2__m3_repair_order.sql` 合入 `main`，M3 schema 测试从正式迁移链构建隔离库并覆盖 V1 升级；PR CI 成功。V2 不含 `repair:*` 权限，真实账号执行 M3 操作和浏览器人工验收仍待完成。当前 LOCAL-018 在 `ASSIGNED` 工单开始维修前增加重新指派能力，不改变 `/assign` 原有语义、状态名或 schema；待 PR/CI。详见 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md) 与 [LOCAL-018](../specs/LOCAL-018-m3-reassignment.md)。
 
 本文件维护 M3 的模块能力、实际合入状态及公共接入依赖；各批 spec 保留各自范围、选择和验证记录。最新功能来源为 [M3-LOCAL-008](../specs/M3-LOCAL-008-start-repair.md)，原交接复核见 [009](../specs/M3-LOCAL-009-integration-review.md)。派单、查询、创建与持久化基础分别见 [007](../specs/M3-LOCAL-007-manual-assignment.md)、[006](../specs/M3-LOCAL-006-order-queries.md)、[005](../specs/M3-LOCAL-005-report-create.md)、[004](../specs/M3-LOCAL-004-persistence.md)。各批按可替换的暂定契约独立开发；**暂定契约不等于团队批准**，公共接入仍须协调相关负责人。
 
@@ -10,11 +10,11 @@ LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线�
 
 ## 当前能力与边界
 
-- **M3 已发布模块代码覆盖房间创建、本人查询、手动派单、本人受理及开始维修；本分支另新增正式工单迁移。真实共享登录和权限仍未完成。** 模块代码合入和 CI 成功不等于真实账号流程、浏览器或公共契约已验收。
-- 本分支默认迁移目录会把新库初始化到 `schema_version=2` 并创建 `repair_order`。V2 未初始化五项 `repair:*` 权限；迁移测试使用完整正式迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
+- **M3 已发布模块代码覆盖房间创建、本人查询、手动派单、本人受理、开始维修及正式工单迁移；LOCAL-018 增加维修开始前重新指派，当前待 PR/CI。** 模块代码合入和 CI 成功不等于真实账号流程、浏览器或公共契约已验收。
+- `main` 默认迁移目录会把新库初始化到 `schema_version=2` 并创建 `repair_order`。PR #32 已合入；V2 未初始化五项 `repair:*` 权限。迁移测试使用完整正式迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
 - G2 的 `current_user`、会话路由及登录页面已随 PR #28 合入；M3 真实登录后的 repair 权限仍未初始化，真实账号端到端验收待完成。
 - 状态规则与报修文本规范化已分别随 PR #29、#30 接入派单/开始维修和报修模型；相关模块验证记录见 [LOCAL-014](../specs/LOCAL-014-m3-state-rule-integration.md) 与 [LOCAL-015](../specs/LOCAL-015-m3-report-text-normalizer.md)。
-- 待验收、完成、退回、重新派单、座位、评价、超时及 M3→M1 仍未实现，M3-R03 只能记录首阶段子范围。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
+- 完工待验收、完成、退回、座位、评价、超时及 M3→M1 仍未实现；维修开始前的重新指派由 LOCAL-018 单独交付。M3-R03 仍只部分实现。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
 
 ### 原批次与本次整合 PR
 
@@ -38,10 +38,10 @@ LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线�
 
 | 依赖 | 当前状态与影响 |
 |---|---|
-| [#11：共享 schema](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11) | 尚无实际评审记录，待另一组成员评审，未合入；正式初始化尚无共享业务 V1 |
-| [#17：G2 口令工具](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/17) | 尚无实际评审记录，待跨组评审，未合入；口令工具本身不提供 `current_user` 或登录路由 |
-| G2 会话、认证/RBAC 与登录页面 | 其余实现尚未整合，M3 正常请求仍按缺少认证拒绝 |
-| 正式 M3 迁移与 `repair:*` 授权 | 工单表已由 V2 接入；五项权限与角色映射仍待 G2/迁移负责人确认并另批接入 |
+| [#11：共享 schema](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11) | 已于 2026-12-03 合入；提供共享 V1 schema 与种子 |
+| [#17：G2 口令工具](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/17) | 已于 2026-12-03 合入；口令工具本身不提供 `current_user` 或登录路由 |
+| G2 会话、认证/RBAC 与登录页面 | PR #28 已合入；M3 的五项 repair 权限和角色映射尚未初始化，正常 M3 业务请求仍会拒绝缺少授权的用户 |
+| 正式 M3 迁移与 `repair:*` 授权 | 工单表由 PR #32 的 V2 接入；五项权限与角色映射仍待 G2/迁移负责人确认并另批接入 |
 | 真实账号流程、浏览器及公共契约验收 | 均待执行或确认；模块 CI 不替代这些验收 |
 
 ### 已合入独立文件的接线位置
