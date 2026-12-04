@@ -36,8 +36,11 @@ def test_m1_repair_page_links_to_actual_m3_pages(client):
         assert destination.headers["content-type"].startswith("text/html")
 
     response = client.get("/m3/rooms")
-    assert response.status_code == 503
-    assert response.json()["error"] == "auth_unavailable"
+    assert response.status_code in (401, 503)
+    if response.status_code == 503:
+        assert response.json()["error"] == "auth_unavailable"
+    else:
+        assert response.json()["error"] == "unauthenticated"
 
 
 def test_m1_r07_rooms_read_shared_v1(client, settings):

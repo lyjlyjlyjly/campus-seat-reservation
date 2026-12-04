@@ -14,12 +14,35 @@ setInterval(() => {
   }
 }, 1000);
 
+function extractErrorMessage(payload, fallback, status) {
+  if (payload && typeof payload === "object") {
+    if (typeof payload.detail === "string" && payload.detail) return payload.detail;
+    if (payload.detail && typeof payload.detail === "object" && typeof payload.detail.message === "string" && payload.detail.message) {
+      return payload.detail.message;
+    }
+    if (typeof payload.message === "string" && payload.message) return payload.message;
+  }
+  return status === 401 ? "请先登录" : fallback;
+}
+
+function renderStatus(element, text, needsLogin = false) {
+  element.textContent = text;
+  if (needsLogin) {
+    const link = document.createElement("a");
+    link.href = "/m2/login";
+    link.textContent = "前往登录";
+    element.append(" ", link);
+  }
+}
+
 async function request(path, options) {
   const response = await fetch(`/m1${path}`, { cache: "no-store", ...options });
   if (response.status === 204) return null;
-  const payload = await response.json();
+  const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(typeof payload.detail === "string" ? payload.detail : "请求失败，请检查教室或日期。");
+    const error = new Error(extractErrorMessage(payload, "请求失败，请检查教室或日期。", response.status));
+    error.status = response.status;
+    throw error;
   }
   return payload;
 }
@@ -105,7 +128,7 @@ form.addEventListener("submit", async event => {
     }
     statusLine.textContent = "";
   } catch (error) {
-    statusLine.textContent = error.message;
+    renderStatus(statusLine, error.message, error.status === 401);
   } finally {
     buttons.forEach(button => { button.disabled = false; });
   }
@@ -114,4 +137,4 @@ form.addEventListener("submit", async event => {
 request("/rooms").then(rooms => {
   for (const room of rooms) form.elements.room.add(new Option(room.name, room.id));
   if (!rooms.length) statusLine.textContent = "暂无启用的教室。";
-}).catch(error => { statusLine.textContent = error.message; });
+}).catch(error => { renderStatus(statusLine, error.message, error.status === 401); });
