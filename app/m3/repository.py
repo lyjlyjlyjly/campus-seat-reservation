@@ -172,3 +172,19 @@ def assign_reported_order(connection: sqlite3.Connection, order_id: int, assigne
            WHERE id=? AND status='REPORTED'""",
         (assigned_to, assigned_by, timestamp, timestamp, order_id),
     ).rowcount
+
+
+def reassign_assigned_order(
+    connection: sqlite3.Connection,
+    order_id: int,
+    current_assignee_id: int,
+    assigned_to: int,
+    assigned_by: int,
+) -> int:
+    """重新指派未开始的工单；调用者负责事务、授权和目标资格复核。"""
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return connection.execute(
+        """UPDATE repair_order SET assigned_to=?, assigned_by=?, assigned_at=?, updated_at=?
+           WHERE id=? AND status='ASSIGNED' AND assigned_to=? AND assigned_to<>?""",
+        (assigned_to, assigned_by, timestamp, timestamp, order_id, current_assignee_id, assigned_to),
+    ).rowcount
