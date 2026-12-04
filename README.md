@@ -2,7 +2,7 @@
 
 课程实践项目，包含 M1 自习座位预约、M2 整教室申请与审批、M3 物业报修及公共层 D。使用一个 FastAPI 应用、SQLite 和 HTML/CSS，由三组协作开发。
 
-当前主分支包含仓库基础设施及已合入的 M3 模块成果。M3 与共享认证、正式迁移和权限初始化尚未接通，三条完整业务链仍待联合验收。实现范围、未完成事项及人工验收状态见 [需求基线](docs/requirements.md)；本次分批整合与 CI 证据见 [LOCAL-010](docs/specs/LOCAL-010-branch-integration.md)，长期要求见 [PJ 计划书](docs/PJ-计划书.md)。
+当前主分支已合入仓库基础设施、首页导航，以及 M1（预约、签到与运营）、M2（整教室申请与一级审批、共享登录会话）和 M3（房间报修、派单、重新派单与开始维修）的首阶段成果。M1 的 D 层座位主数据适配器与正式迁移、M3 的 `repair:*` 权限正式初始化、跨模块写回链路及浏览器端到端联合验收仍待完成。实现范围、未完成事项及人工验收状态见 [需求基线](docs/requirements.md)；历史分批整合与 CI 证据见 [LOCAL-010](docs/specs/LOCAL-010-branch-integration.md)，长期要求见 [PJ 计划书](docs/PJ-计划书.md)。
 
 ## 快速开始
 
@@ -28,9 +28,9 @@ python3 -m venv .venv
 
 浏览器访问 `http://127.0.0.1:8000/`；`/health` 检查已初始化的 SQLite，`/version` 返回运行版本。数据库缺失或不可用时健康检查返回 503，应先初始化；健康检查不会自动造库，也不检查业务表、账号或权限是否已齐备。
 
-默认数据库为仓库内 `var/campus.sqlite3`。当前 main 的正式迁移目录没有业务迁移，初始化后的 schema 版本为 0，种子不创建演示账号。M3 模块中的工单 SQL 和测试夹具不会由上述默认命令安装；数据库准备状态见 [数据库说明](database/README.md)，正式接入位置见 [M3 整合交接](docs/m3/INTEGRATION.md)。
+默认数据库为仓库内 `var/campus.sqlite3`。当前 main 的正式迁移目录包含 `V1__init.sql`（用户、角色、权限、会话、最小房间与教室申请）与 `V2__m3_repair_order.sql`（报修工单表），初始化后的 schema 版本为 `2`；显式执行 `--seed` 会写入 6 个虚构演示账号与 3 间演示教室。M1 预约表仍以草案保留在 `app/m1/sql/reservations.sql`，尚未纳入正式迁移；数据库准备状态与演示账号口令见 [数据库说明](database/README.md)，M3 权限接入说明见 [M3 整合交接](docs/m3/INTEGRATION.md)。
 
-已合入的 M3 页面、接口入口及其依赖见 [架构](docs/architecture.md)。共享认证尚未接入时，受保护 M3 API 返回 `503 auth_unavailable`，不会使用演示身份放行。页面能够打开、`/health` 返回成功均不代表报修业务已经可用。G2 登录、教室申请以及 M3 真实账号流程仍需完成公共依赖接入与人工验收。
+已合入的各模块页面、接口入口及其依赖见 [架构](docs/architecture.md)。共享认证已随 G2 接入（`/m2/login`、`/m2/auth/*`），未登录访问受保护接口返回 `401`，不会使用演示身份放行；M1 查座/预约在接入座位主数据适配器前返回 `503`，M3 受保护操作在 `repair:*` 权限正式初始化前按权限返回 `403`。页面能够打开、`/health` 返回成功均不代表三条业务链已全部验收。
 
 ## 配置与检查
 
@@ -39,7 +39,7 @@ python3 -m venv .venv
 | `CAMPUS_DATABASE_PATH` | `var/campus.sqlite3` | SQLite 文件；相对路径以仓库根解析 |
 | `CAMPUS_VERSION` | `dev` | `/version` 中的 tag 或 commit，便于后续追溯 |
 
-应用读取进程环境变量，不自动加载 `.env`。Windows 可用 `$env:CAMPUS_DATABASE_PATH = 'var/demo.sqlite3'` 设置；切换数据库后应使用相同配置重新初始化和启动。演示种子通过 `python -m app.bootstrap --seed` 显式执行，当前 main 的种子尚不含演示数据。
+应用读取进程环境变量，不自动加载 `.env`。Windows 可用 `$env:CAMPUS_DATABASE_PATH = 'var/demo.sqlite3'` 设置；切换数据库后应使用相同配置重新初始化和启动。演示种子通过 `python -m app.bootstrap --seed` 显式执行，写入 `database/seed.sql` 中的虚构演示账号与教室（详见 [数据库说明](database/README.md)）。
 
 在已激活的虚拟环境中执行：
 
