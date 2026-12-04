@@ -123,7 +123,7 @@ def test_m1_r04_authenticated_check_in_http(client, booking_database, monkeypatc
     code = attendance.daily_code(1, now.astimezone(attendance.BEIJING).date(), SECRET)
     payload = {"room_id": 1, "code": code}
     client.app.state.m1_spaces = AttendanceSpaces()
-    assert client.post(url, json=payload).status_code == 503
+    assert client.post(url, json=payload).status_code == 401
 
     identity = 1
     client.app.dependency_overrides[current_user_id] = lambda: identity
@@ -177,7 +177,7 @@ def test_m1_r04_and_r09_operations_api_requires_admin(client, booking_database, 
     day = START.astimezone(attendance.BEIJING).date()
     assert client.get("/m1/operations").status_code == 200
     assert client.get("/assets/m1/operations.js").status_code == 200
-    assert client.get(code_url).status_code == 503
+    assert client.get(code_url).status_code == 401
 
     role = "student"
     client.app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=1, roles=(role,))

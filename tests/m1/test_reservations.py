@@ -33,7 +33,7 @@ class ReservationsTest(unittest.TestCase):
                 "INSERT INTO app_user (id, username, password_hash, display_name) "
                 "VALUES (1, 'test_booker', 'test-only', '预约测试用户')"
             )
-            db.executescript(Path("app/m1/sql/reservations.sql").read_text())
+            db.executescript(Path("app/m1/sql/reservations.sql").read_text(encoding="utf-8"))
 
     def book(self, start=None, end=None, seat_id=1):
         with connect_database(self.path) as db:

@@ -122,8 +122,14 @@ def test_m1_m3_r01_report_rejects_missing_session(client, repair_database, repor
         assert db.execute("SELECT count(*) FROM repair_order").fetchone()[0] == 0
 
 
-def test_m1_m3_r01_reports_m3_schema_unavailable(client, settings, report_endpoints):
-    initialize_database(settings.database_path)
+def test_m1_m3_r01_reports_m3_schema_unavailable(client, settings, report_endpoints, tmp_path):
+    from shutil import copyfile
+    from app.common.config import PROJECT_ROOT
+
+    v1_only = tmp_path / "v1_only_migrations"
+    v1_only.mkdir()
+    copyfile(PROJECT_ROOT / "database/migrations/V1__init.sql", v1_only / "V1__init.sql")
+    initialize_database(settings.database_path, migrations_dir=v1_only)
     client.app.dependency_overrides[authenticated_reporter] = lambda: 1
     rooms_url, create_url = report_endpoints
     for response in (client.get(rooms_url), client.post(create_url, json=report_payload())):
