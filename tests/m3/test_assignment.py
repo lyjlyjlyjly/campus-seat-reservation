@@ -159,6 +159,7 @@ def test_m3_r02_operator_rechecked_after_identity(dispatch_client, dispatch_app,
         return 10
     dispatch_app.dependency_overrides[authenticated_reporter] = identity_then_change
     assert assign(dispatch_client, dispatch_data['first']).status_code == expected
+    assert reassign(dispatch_client, dispatch_data['assigned']).status_code == expected
     assert dispatch_client.get('/m3/repairers').status_code == expected
     assert dispatch_client.get('/m3/work-orders/dispatch').status_code == expected
     assert snapshot(database) == before
@@ -358,7 +359,8 @@ def test_m3_r02_missing_role_table_reports_schema_dependency(dispatch_client, da
     before = snapshot(database)
     with connect_database(database) as connection:
         connection.execute('ALTER TABLE role RENAME TO not_installed_role')
-    responses = [dispatch_client.get('/m3/repairers'), dispatch_client.get('/m3/work-orders/dispatch'), assign(dispatch_client,dispatch_data['first'])]
+    responses = [dispatch_client.get('/m3/repairers'), dispatch_client.get('/m3/work-orders/dispatch'),
+                 assign(dispatch_client,dispatch_data['first']), reassign(dispatch_client,dispatch_data['assigned'])]
     assert all(response.status_code == 503 and response.json()['error'] == 'schema_unavailable' for response in responses)
     assert snapshot(database) == before
     with connect_database(database) as connection:
@@ -380,7 +382,8 @@ def test_m3_r02_missing_auth_and_invalid_session_fail_closed(dispatch_app, dispa
     for identity, code in [(expired,401), (None,503)]:
         if identity is None: dispatch_app.dependency_overrides.clear()
         else: dispatch_app.dependency_overrides[authenticated_reporter] = identity
-        responses = [dispatch_client.get('/m3/repairers'),dispatch_client.get('/m3/work-orders/dispatch'),assign(dispatch_client,dispatch_data['first'])]
+        responses = [dispatch_client.get('/m3/repairers'),dispatch_client.get('/m3/work-orders/dispatch'),
+                     assign(dispatch_client,dispatch_data['first']), reassign(dispatch_client,dispatch_data['assigned'])]
         assert all(response.status_code == code for response in responses)
         assert all('private session' not in response.text for response in responses)
     assert snapshot(database) == before
