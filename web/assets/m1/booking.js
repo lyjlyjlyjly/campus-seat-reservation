@@ -15,11 +15,34 @@ const seatStatuses = { AVAILABLE: "可预约", RESERVED: "已预约", MAINTENANC
 const statuses = { BOOKED: "已预约", CANCELLED: "已取消", CHECKED_IN: "已签到", NO_SHOW: "未签到" };
 let selectedSeat = null;
 
+function extractErrorMessage(data, fallback, status) {
+  if (data && typeof data === "object") {
+    if (typeof data.detail === "string" && data.detail) return data.detail;
+    if (data.detail && typeof data.detail === "object" && typeof data.detail.message === "string" && data.detail.message) {
+      return data.detail.message;
+    }
+    if (typeof data.message === "string" && data.message) return data.message;
+  }
+  return status === 401 ? "请先登录" : fallback;
+}
+
+function renderStatus(element, text, needsLogin = false) {
+  element.textContent = text;
+  if (needsLogin) {
+    const link = document.createElement("a");
+    link.href = "/m2/login";
+    link.textContent = "前往登录";
+    element.append(" ", link);
+  }
+}
+
 async function request(path, options) {
   const response = await fetch(`/m1${path}`, { cache: "no-store", ...options });
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(typeof data.detail === "string" ? data.detail : "请求失败，请检查输入。");
+    const error = new Error(extractErrorMessage(data, "请求失败，请检查输入。", response.status));
+    error.status = response.status;
+    throw error;
   }
   return data;
 }
@@ -30,9 +53,11 @@ async function update(button, status, action, writing = false) {
   try {
     status.textContent = await action();
   } catch (error) {
-    status.textContent = writing
+    const needsLogin = error.status === 401;
+    const text = writing && !needsLogin
       ? `${error.message}。请先刷新「我的预约」核对，再决定是否重试。`
       : error.message;
+    renderStatus(status, text, needsLogin);
   } finally {
     button.disabled = false;
   }
@@ -165,7 +190,12 @@ async function loadReminders() {
     }
     byId("reminders-status").textContent = "";
   } catch (error) {
-    byId("reminders-status").textContent = `无法刷新预约提醒：${error.message}`;
+    const needsLogin = error.status === 401;
+    renderStatus(
+      byId("reminders-status"),
+      needsLogin ? error.message : `无法刷新预约提醒：${error.message}`,
+      needsLogin,
+    );
   }
 }
 
