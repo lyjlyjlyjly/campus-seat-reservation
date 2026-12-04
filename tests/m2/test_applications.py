@@ -63,6 +63,7 @@ def test_m2_r01_unauthenticated_request_is_rejected(seeded_client: TestClient):
     response = seeded_client.post("/m2/applications", json=_body(1))
     assert response.status_code == 401
     assert response.json()["error"] == "unauthenticated"
+    assert response.json()["message"] == "请先登录"
 
 
 def test_m2_r02_teacher_submits_application_pending_l1(seeded_client: TestClient, login):
