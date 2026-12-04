@@ -3,6 +3,7 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.m3.errors import ReportError
+from app.m3.report_validation import InvalidReportText, normalize_report_text_field
 
 
 CATEGORIES = ("ELECTRICAL", "WATER", "FURNITURE", "OTHER")
@@ -40,7 +41,10 @@ class ReportCreate(BaseModel):
     @field_validator("fault_type")
     @classmethod
     def category(cls, value: str) -> str:
-        value = value.strip()
+        try:
+            value = normalize_report_text_field(value, "fault_type")
+        except InvalidReportText as error:
+            raise ValueError("请选择有效的故障分类") from error
         if value not in CATEGORIES:
             raise ValueError("请选择有效的故障分类")
         return value
@@ -48,8 +52,10 @@ class ReportCreate(BaseModel):
     @field_validator("description")
     @classmethod
     def report_text(cls, value: str) -> str:
-        # 后续在此复用 PR #2 的规范化；具体业务约束仍保留在本层。
-        value = value.strip()
+        try:
+            value = normalize_report_text_field(value, "description")
+        except InvalidReportText as error:
+            raise ValueError("故障描述去除首尾空白后须为 1–1000 个 Unicode 字符") from error
         if not 1 <= len(value) <= 1000:
             raise ValueError("故障描述去除首尾空白后须为 1–1000 个 Unicode 字符")
         if "\x00" in value:

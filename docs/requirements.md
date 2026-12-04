@@ -2,13 +2,13 @@
 
 基线日期：2026-10-20。来源：[课程任务书](Pj-任务书.md)、[PJ 计划书](PJ-计划书.md)。本文件维护需求状态、首轮实现范围与证据；集成顺序和公共依赖见 [架构](architecture.md)。
 
-状态更新：2026-11-27。下表维护各需求的实现范围、未完成事项及证据；完整业务链仍待公共接入与人工验收。
+状态更新：2026-12-04。下表维护各需求的实现范围、未完成事项及证据；完整业务链仍待公共接入与人工验收。
 
 ## 当前整合状态
 
-infra 与 M3 首阶段源码已合入 main。G2 认证及公共数据库依赖仍待跨组人工评审，尚未接入；M3 正式工单迁移、权限初始化、真实账号联调和浏览器人工验收仍待完成。
+main 已包含共享 V1 schema、种子、G2 登录会话及 M3 首阶段源码。PR #32 已于 2026-12-04 将 M3 V2 工单迁移合入；M3 `repair:*` 权限初始化、真实账号联调和浏览器人工验收仍待完成。G2 会话认证与 M2 申请审批的实现范围见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)。
 
-实际整合批次、PR、提交与 CI 证据统一维护在 [LOCAL-010](specs/LOCAL-010-branch-integration.md)。源码合入和 CI 通过不代表公共契约已批准或人工验收完成。
+此前整合批次及其 PR/CI 记录见 [LOCAL-010](specs/LOCAL-010-branch-integration.md)；本次 G2 候选分支的范围与待验收项见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)。源码合入和 CI 通过不代表公共契约已批准或人工验收完成。
 
 ## 本轮口径
 
@@ -36,9 +36,9 @@ infra 与 M3 首阶段源码已合入 main。G2 认证及公共数据库依赖�
 
 | ID | 需求 | Given–When–Then 验收 | 本轮安排 | 实现 / 测试 / PR |
 |---|---|---|---|---|
-| M2-R01 | 申请角色门槛 | Given 有/无申请权限的演示账号，When 提交申请，Then 仅有权限者可创建记录；无权限返回拒绝。 | 来源分支已有实现；main 待合入与人工验收 | [G2 来源实现](https://github.com/lyjlyjlyjly/campus-seat-reservation/tree/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/app/m2)；申请角色见本轮口径，依赖 D-R01/D-R02 |
-| M2-R02 | 教室、时段、用途和人数申请 | Given 有权限的用户和开放房间，When 必填信息完整、人数不超容量、时段合法，Then 保存申请；非法输入被拒绝。 | 来源分支已有实现；main 待合入与人工验收 | [G2 来源实现及测试](https://github.com/lyjlyjlyjly/campus-seat-reservation/tree/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/tests/m2)；依赖公共数据库与认证批次 |
-| M2-R03 | 多级通过/驳回 | Given 待审申请，When 有权限审批员操作，Then 按本级状态通过或驳回；普通用户与重复非法流转被拒绝。 | 一级实现待合入及验收；二级延期 R1 | [G2-LOCAL-002](specs/G2-LOCAL-002-room-application.md)；不能标记多级审批全部完成 |
+| M2-R01 | 申请角色门槛 | Given 有/无申请权限的演示账号，When 提交申请，Then 仅有权限者可创建记录；无权限返回拒绝。 | 实现随 LOCAL-012 候选分支提交，待评审、PR CI 与人工验收 | [M2 路由](../app/m2/router.py)；申请角色见本轮口径，依赖 D-R01/D-R02 |
+| M2-R02 | 教室、时段、用途和人数申请 | Given 有权限的用户和开放房间，When 必填信息完整、人数不超容量、时段合法，Then 保存申请；非法输入被拒绝。 | 实现随 LOCAL-012 候选分支提交，待评审、PR CI 与人工验收 | [M2 行为测试](../tests/m2)；依赖 V1 与 D-R01/D-R02 |
+| M2-R03 | 多级通过/驳回 | Given 待审申请，When 有权限审批员操作，Then 按本级状态通过或驳回；普通用户与重复非法流转被拒绝。 | 一级实现随 LOCAL-012 候选分支提交，待评审与验收；二级延期 R1 | [G2-LOCAL-002](specs/G2-LOCAL-002-room-application.md)；不能标记多级审批全部完成 |
 | M2-R04 | 超时撤销 | Given 某级超过配置处理时限或开始时间已过，When 定时处理，Then 申请仅撤销一次，不允许继续审批。 | 延期 R1 | — |
 | M2-R05 | 申请人撤销与状态查询 | Given 本人的申请，When 查询或在允许状态撤销，Then 返回当前状态或完成撤销；不可修改他人申请。 | 延期 R1 | — |
 | M2-R06 | 审批占用 M1 座位及恢复 | Given 已确认的占用/恢复契约，When 审批或撤销，Then 对应时段的 M1 状态一致并可追溯。 | 延期 R1，链路 B 待讨论 | — |
@@ -47,9 +47,9 @@ infra 与 M3 首阶段源码已合入 main。G2 认证及公共数据库依赖�
 
 | ID | 需求 | Given–When–Then 验收 | 本轮安排 | 实现 / 测试 / PR |
 |---|---|---|---|---|
-| M3-R01 | 文字报修 | Given 登录用户和有效房间/座位，When 提交类型及描述，Then 创建 REPORTED 工单；未知位置、缺少必填信息时拒绝。 | 房间文字报修、创建及本人查询源码已合入；公共接入与人工验收待完成；座位、图片未实现 | [文本规范化](specs/M3-LOCAL-003-report-validation.md)、[持久化](specs/M3-LOCAL-004-persistence.md)、[创建](specs/M3-LOCAL-005-report-create.md)、[本人查询](specs/M3-LOCAL-006-order-queries.md)；PR #18/#19 的 CI 证据见 [LOCAL-010](specs/LOCAL-010-branch-integration.md) |
-| M3-R02 | 手动派单 | Given REPORTED 工单与合法维修人员，When 管理员指派，Then 记录受理人并进入 ASSIGNED；无权限者不能派单。 | 模块源码已合入；公共接入和人工验收待完成 | [M3-LOCAL-007](specs/M3-LOCAL-007-manual-assignment.md)、[PR #20](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/20)；正式 repair:assign、人员资格与真实登录仍待联调 |
-| M3-R03 | 工单状态流转 | Given 已派单工单，When 授权人员开始维修，Then ASSIGNED→IN_REPAIR；非法跳转被拒绝且原状态不变。 | 首阶段源码已合入；公共接入和人工验收待完成；待验收/完成/退回延期 R1 | [状态规则](specs/M3-LOCAL-002-state-transitions.md)、[M3-LOCAL-008](specs/M3-LOCAL-008-start-repair.md)、[PR #21](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/21)；首阶段包含本人受理与 ASSIGNED→IN_REPAIR，不代表全部状态流转交付 |
+| M3-R01 | 文字报修 | Given 登录用户和有效房间/座位，When 提交类型及描述，Then 创建 REPORTED 工单；未知位置、缺少必填信息时拒绝。 | 房间报修、创建、本人查询及正式 V2 工单表已合入（PR #32）；`repair:*` 权限初始化、真实账号联调和浏览器人工验收待完成；座位、图片未实现 | [正式迁移与验证](specs/LOCAL-016-m3-repair-order-migration.md)、[文本规范化](specs/M3-LOCAL-003-report-validation.md)、[创建](specs/M3-LOCAL-005-report-create.md)、[本人查询](specs/M3-LOCAL-006-order-queries.md)；模块代码 CI 证据见 [LOCAL-010](specs/LOCAL-010-branch-integration.md) |
+| M3-R02 | 手动派单 | Given REPORTED 工单与合法维修人员，When 管理员指派，Then 记录受理人并进入 ASSIGNED；无权限者不能派单。 | 模块源码与正式 V2 工单表已合入（PR #32）；公共授权、真实账号联调和人工验收待完成 | [M3-LOCAL-007](specs/M3-LOCAL-007-manual-assignment.md)、[PR #20](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/20)、[LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)；正式 `repair:assign`、人员资格与真实登录仍待联调 |
+| M3-R03 | 工单状态流转 | Given 已派单工单，When 授权人员开始维修，Then ASSIGNED→IN_REPAIR；非法跳转被拒绝且原状态不变。 | 首阶段本人受理、开始维修与状态规则已合入；PR #32 补齐正式三状态工单表；本 LOCAL-018 增加维修开始前重新指派，本地全仓 CI 通过，待远端 PR CI/评审；完工验收与退回延期 R1 | [状态规则](specs/M3-LOCAL-002-state-transitions.md)、[开始维修](specs/M3-LOCAL-008-start-repair.md)、[LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)、[LOCAL-018](specs/LOCAL-018-m3-reassignment.md)；首阶段不代表全部状态流转交付 |
 | M3-R04 | 超时升级 | Given 已超过获准派单/维修时限的工单，When 超时处理，Then 按确认规则升级且可追溯；通知方式待确认。 | 延期 R1 | — |
 | M3-R05 | 验收与评价 | Given 待验收工单，When 报修人验收，Then 通过后 DONE 并可保存 1–5 星评价，失败退回 IN_REPAIR；他人不可验收。 | 延期 R1 | — |
 | M3-R06 | 维修下架座位及恢复 | Given 合法维修工单，When 经 HTTP 进入维修/验收完成，Then M1 下架/恢复座位，失败和重试符合冻结契约。 | 延期 R1；见 ADR-003 | — |
@@ -58,9 +58,9 @@ infra 与 M3 首阶段源码已合入 main。G2 认证及公共数据库依赖�
 
 | ID | 归属与需求 | Given–When–Then 验收 | 本轮安排 | 实现 / 测试 / PR |
 |---|---|---|---|---|
-| D-R01 | G2：登录与会话 | Given 虚构演示账号，When 正确登录，Then 设置 HttpOnly Cookie、服务端只存令牌哈希；错误凭据被拒绝，退出后旧会话失效。 | G2 来源分支已有实现；main 待公共层评审及依赖合入 | [口令工具 PR #17](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/17)、[来源会话实现](https://github.com/lyjlyjlyjly/campus-seat-reservation/tree/dd7474918e9ca956e8fb2549fd6ea0ee1ac58042/app/d/auth)；真实共享登录尚未接通 |
-| D-R02 | G2：RBAC | Given 固定角色及权限种子，When 访问受限操作，Then 按固定授权允许/拒绝；后续动态管理应改变实际授权结果。 | 固定角色实现待合入；repair 权限未正式初始化；管理页面延期 R1 | [数据库 PR #11](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11) 与后续认证批次；M3 权限接入见 [交接](m3/INTEGRATION.md) |
-| D-R03 | G3：空间主数据 | Given 空业务库，When 初始化及种子各执行两次，Then 虚构楼宇、房间、座位和用户存在且不重复、外键有效。 | 最小房间/用户种子待合入；楼宇、座位种子及管理 CRUD 未交付 | [数据库 PR #11](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11) 待跨组人工评审；当前 main 无正式业务迁移和演示账号 |
+| D-R01 | G2：登录与会话 | Given 虚构演示账号，When 正确登录，Then 设置 HttpOnly Cookie、服务端只存令牌哈希；错误凭据被拒绝，退出后旧会话失效。 | 实现已随 PR #28 合入；真实账号操作与人工验收待完成 | [口令工具 PR #17](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/17)、[会话实现](../app/d/auth/session.py)；整合规格见 [LOCAL-012](specs/LOCAL-012-g2-integration.md) |
+| D-R02 | G2：RBAC | Given 固定角色及权限种子，When 访问受限操作，Then 按固定授权允许/拒绝；后续动态管理应改变实际授权结果。 | V1 已提供固定角色与 room:* 种子；运行时认证授权已随 PR #28 合入；M3 `repair:*` 权限未初始化；管理页面延期 R1 | [数据库 PR #11](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11)；运行时认证见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)；M3 权限接入见 [交接](m3/INTEGRATION.md) |
+| D-R03 | G3：空间主数据 | Given 空业务库，When 初始化及种子各执行两次，Then 虚构楼宇、房间、座位和用户存在且不重复、外键有效。 | V1 与 6 个虚构用户、3 间教室已在 main；楼宇、座位种子及管理 CRUD 未交付 | [数据库 PR #11](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11)、[V1 迁移](../database/migrations/V1__init.sql) |
 | D-R04 | G3 约定、三组页面采用：即时提示 | Given 当前操作成功或失败，When 页面收到结果，Then 显示对应提示；不创建异步通知。 | M3 页面反馈随各批次整合；浏览器验收与三组采用待完成 | [M3 交接](m3/INTEGRATION.md)；原日期的 Node/HTTP 记录不替代本轮真实浏览器验收，与课程通知要求的差异仍待确认 |
 | D-R05 | G2：操作审计 | Given 关键管理操作，When 操作完成，Then 记录操作者、时间、对象和动作，不写入密码或会话明文。 | 延期 R1 | — |
 
@@ -72,7 +72,7 @@ infra 与 M3 首阶段源码已合入 main。G2 认证及公共数据库依赖�
 | 仓库骨架与协作规则 | 可启动入口、三组目录、规则和 Note、统一 CI 检查、按三组绘图；实际验收见 spec。 | [SPEC-000](specs/000-repository-bootstrap.md)，待人工验收 |
 | 正式公共层与技术决策 | 真实三组确认，ADR 状态有证据，成员与目录映射可追溯。 | [决策索引](decisions/README.md)，尚待确认 |
 | 测试部署、生产审批与回滚 | 检查后自动部署测试环境；人工发布生产、可追溯版本和数据库备份/回滚演练。 | 本轮延期，见 [发布安排](release-process.md) |
-| schema 演进演示 | 从空库重放真实业务迁移，再展示一次新增版本和兼容性处理。 | 初始化入口已有；正式 V1 待评审合入，M3 正式迁移及旧库升级验收待完成 |
+| schema 演进演示 | 从空库重放真实业务迁移，再展示一次新增版本和兼容性处理。 | 本 LOCAL-016 分支新增 V2 工单表迁移；空库与 V1 升级行为见 [LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)，待评审、CI、课程展示和人工验收 |
 | 行为与故意破坏实验 | 每个业务模块有真实测试，至少一次破坏规则导致测试失败并恢复。 | G2/M3 来源规格保留原日期的实验记录；本轮未重做，M1 尚待实现与留证；基础设施检查和模块 CI 不替代人工验收 |
 
 ## 更新规则与风险

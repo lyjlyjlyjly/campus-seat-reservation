@@ -99,6 +99,14 @@ def assign_work_order(
     return service.assign_order(request.app.state.settings.database_path, reporter_id, order_id, payload)
 
 
+@router.post("/work-orders/{order_id}/reassign")
+def reassign_work_order(
+    order_id: str, payload: AssignmentCreate, request: Request,
+    reporter_id: int = Depends(authenticated_reporter),
+) -> dict:
+    return service.reassign_order(request.app.state.settings.database_path, reporter_id, order_id, payload)
+
+
 # /work-orders 下的静态路径必须声明在此动态路径之前。
 @router.get("/work-orders/{order_id}")
 def order_detail(order_id: str, request: Request, reporter_id: int = Depends(authenticated_reporter)) -> dict:

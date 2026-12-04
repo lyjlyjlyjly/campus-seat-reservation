@@ -1,4 +1,7 @@
-def test_reservations_fail_closed_without_shared_auth(client):
+from importlib.util import find_spec
+
+
+def test_reservations_reject_without_shared_auth_or_session(client):
     response = client.get("/m1/reservations")
     assert response.status_code in (401, 503)
     detail = response.json()["detail"]

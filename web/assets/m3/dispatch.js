@@ -11,21 +11,26 @@
     const page = byId("dispatch-page"), message = byId("dispatch-message"), login = byId("dispatch-login");
     const status = byId("dispatch-status"), reload = byId("reload-dispatch"), content = byId("dispatch-content");
     const form = byId("assignment-form"), fields = byId("assignment-fields"), submit = byId("submit-assignment");
+    const legend = byId("assignment-legend"), orderLabel = byId("dispatch-order-label");
     const order = byId("dispatch-order"), target = byId("assigned-to"), detail = byId("assignment-detail");
     const queueMessage = byId("queue-message"), repairersMessage = byId("repairers-message");
-    let items = [], people = [], loading = false, pending = false, uncertain = false, uncertainOrderId = null;
+    let items = [], people = [], availablePeople = [], loading = false, pending = false, uncertain = false, uncertainOrderId = null;
     let queueReady = false, peopleReady = false;
     const say = (text, kind = "info") => { message.textContent = text; message.dataset.kind = kind; };
     const element = (tag, text) => { const node = doc.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
     function sync() {
-      fields.disabled = loading || pending || uncertain || !queueReady || !peopleReady || status.value !== "REPORTED" || !items.length || !people.length;
-      submit.disabled = fields.disabled;
+      const reassigning = status.value === "ASSIGNED";
+      legend.textContent = reassigning ? "重新指派" : "手动派单";
+      orderLabel.textContent = reassigning ? "待重新指派工单" : "待派工单";
+      submit.textContent = reassigning ? "确认重新指派" : "确认派单";
+      fields.disabled = loading || pending || uncertain || !queueReady || !peopleReady || !["REPORTED", "ASSIGNED"].includes(status.value) || !items.length || !people.length;
+      submit.disabled = fields.disabled || !availablePeople.length;
       reload.disabled = loading || pending;
       status.disabled = loading || pending;
       page.setAttribute("aria-busy", String(loading || pending));
     }
     function clearPrivate() {
-      items = []; people = []; queueReady = peopleReady = false;
+      items = []; people = []; availablePeople = []; queueReady = peopleReady = false;
       content.replaceChildren(); order.replaceChildren(); target.replaceChildren();
       queueMessage.textContent = ""; repairersMessage.textContent = "";
       detail.hidden = true; detail.removeAttribute("href");
@@ -41,6 +46,17 @@
       const blank = element("option", placeholder); blank.value = ""; select.append(blank);
       for (const value of values) { const node = element("option", describe(value)); node.value = String(value.id); select.append(node); }
     }
+    function renderTargetOptions() {
+      const selectedOrder = items.find(item => String(item.id) === order.value);
+      availablePeople = status.value === "ASSIGNED" && selectedOrder
+        ? people.filter(person => person.id !== selectedOrder.assigned_to)
+        : people;
+      options(target, availablePeople, "请选择维修人员", person => `${person.display_name}（#${person.id}）`);
+      if (!people.length) repairersMessage.textContent = "暂无合法维修人员，暂不可派单。";
+      else if (status.value === "ASSIGNED" && selectedOrder && !availablePeople.length) repairersMessage.textContent = "当前没有其他具备维修资格的人员。";
+      else repairersMessage.textContent = `当前有 ${availablePeople.length} 名可选维修人员；提交时会重新核验资格。`;
+      sync();
+    }
     function render() {
       content.replaceChildren();
       const list = element("ul"); list.className = "order-list";
@@ -54,9 +70,10 @@
       }
       content.append(list);
       queueMessage.textContent = items.length ? `共 ${items.length} 条${label(states, status.value)}工单。` : "当前状态暂无工单。";
-      options(order, items.filter(item => item.status === "REPORTED"), "请选择待派工单", item => `#${item.id} · ${item.room_name}`);
-      options(target, people, "请选择维修人员", person => `${person.display_name}（#${person.id}）`);
-      repairersMessage.textContent = people.length ? `当前有 ${people.length} 名合法维修人员；提交时会重新核验资格。` : "暂无合法维修人员，暂不可派单。";
+      const reassigning = status.value === "ASSIGNED";
+      options(order, items.filter(item => item.status === status.value && ["REPORTED", "ASSIGNED"].includes(item.status)),
+        reassigning ? "请选择待重新指派工单" : "请选择待派工单", item => `#${item.id} · ${item.room_name}`);
+      renderTargetOptions();
     }
     async function read(url) {
       const response = await fetcher(url, {credentials: "same-origin", cache: "no-store"});
@@ -81,7 +98,7 @@
         if (failure) { showError(failure.response, failure.data); return; }
         if (results[0]) {
           const data = results[0].data;
-          if (!Array.isArray(data?.items) || data.total !== data.items.length || !data.items.every(item => validId(item.id) && typeof item.room_name === "string" && item.status === status.value)) throw new Error("Invalid queue");
+          if (!Array.isArray(data?.items) || data.total !== data.items.length || !data.items.every(item => validId(item.id) && typeof item.room_name === "string" && item.status === status.value && (status.value !== "ASSIGNED" || (validId(item.assigned_to) && typeof item.assigned_at === "string")))) throw new Error("Invalid queue");
           items = data.items; queueReady = true;
         }
         if (results[1]) {
@@ -96,25 +113,28 @@
         clearPrivate(); say("无法加载管理数据，请检查网络后手动刷新。", "error");
       } finally { loading = false; sync(); }
     }
-    function unknownResult(orderId) {
+    function unknownResult(orderId, reassigning) {
       uncertain = true;
       uncertainOrderId = orderId;
       detail.href = `/m3/orders/${orderId}`; detail.hidden = false;
-      say("派单结果不明，可能已提交。请打开该工单详情刷新核实；本页不会自动重发，也不会直接认定成功或失败。", "error");
+      say(`${reassigning ? "重新指派" : "派单"}结果不明，可能已提交。请打开该工单详情刷新核实；本页不会自动重发，也不会直接认定成功或失败。`, "error");
     }
     async function send(event) {
       event.preventDefault();
       if (pending || loading || fields.disabled || uncertain) return;
       const orderId = Number(order.value), targetId = Number(target.value);
-      if (!validId(orderId) || !validId(targetId) || !items.some(item => item.id === orderId && item.status === "REPORTED") || !people.some(person => person.id === targetId)) {
-        say("请选择当前待派工单和维修人员。", "error"); return;
+      const reassigning = status.value === "ASSIGNED";
+      const selectedOrder = items.find(item => item.id === orderId && item.status === (reassigning ? "ASSIGNED" : "REPORTED"));
+      if (!validId(orderId) || !validId(targetId) || !selectedOrder || !availablePeople.some(person => person.id === targetId)) {
+        say(`请选择当前${reassigning ? "已派单工单和其他维修人员" : "待派工单和维修人员"}。`, "error"); return;
       }
-      pending = true; detail.hidden = true; sync(); say("正在提交派单，请勿重复操作…");
+      pending = true; detail.hidden = true; sync(); say(`正在提交${reassigning ? "重新指派" : "派单"}，请勿重复操作…`);
       try {
-        const response = await fetcher(`/m3/work-orders/${orderId}/assign`, {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({assigned_to:targetId})});
+        const action = reassigning ? "reassign" : "assign";
+        const response = await fetcher(`/m3/work-orders/${orderId}/${action}`, {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({assigned_to:targetId})});
         const data = await response.json();
         if (response.status === 200 && data?.id === orderId && data.status === "ASSIGNED" && data.assigned_to === targetId && typeof data.assigned_at === "string") {
-          say(`工单 #${orderId} 派单成功，状态为已派单。`, "success");
+          say(`工单 #${orderId}${reassigning ? "重新指派" : "派单"}成功，状态为已派单。`, "success");
           await load("queue", true);
           // 授权失效时 load 会清除所有数据，不再重新显示旧的详情入口。
           if (queueReady) { detail.href = `/m3/orders/${orderId}`; detail.hidden = false; }
@@ -129,12 +149,13 @@
           showError(response, data); // 明确回滚；允许手动重新加载，不自动重发。
         } else if (response.status === 503 && ["auth_unavailable","schema_unavailable","storage_unavailable","dependency_unavailable"].includes(data?.error)) {
           showError(response, data);
-        } else { unknownResult(orderId); }
-      } catch (_) { unknownResult(orderId); }
+        } else { unknownResult(orderId, reassigning); }
+      } catch (_) { unknownResult(orderId, reassigning); }
       finally { pending = false; sync(); }
     }
     reload.addEventListener("click", () => load());
     status.addEventListener("change", () => load());
+    order.addEventListener("change", renderTargetOptions);
     form.addEventListener("submit", send);
     return {ready: load()};
   }

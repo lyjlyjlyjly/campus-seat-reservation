@@ -19,6 +19,13 @@ def _normalize_text(value: object, field: str) -> str:
     return normalized
 
 
+def normalize_report_text_field(value: object, field: str) -> str:
+    """规范化一个报修文本字段，供字段级模型校验复用。"""
+    if field not in ("fault_type", "description"):
+        raise ValueError("不支持的报修文本字段")
+    return _normalize_text(value, field)
+
+
 def validate_report_text(fault_type: object, description: object) -> tuple[str, str]:
     """返回去除首尾空白的 (类型, 描述)，保留正文内部内容。
 
@@ -27,6 +34,6 @@ def validate_report_text(fault_type: object, description: object) -> tuple[str, 
     参数名仅为 M3 内部约定，不冻结 HTTP 参数或数据库字段。
     """
     return (
-        _normalize_text(fault_type, "fault_type"),
-        _normalize_text(description, "description"),
+        normalize_report_text_field(fault_type, "fault_type"),
+        normalize_report_text_field(description, "description"),
     )

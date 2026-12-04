@@ -16,13 +16,13 @@ const response = (status,body) => ({status,ok:status>=200&&status<300,json:async
 const row = (state='REPORTED') => ({id:41,room_id:10,room_name:'<img src=x onerror=alert(1)>',fault_type:'OTHER',status:state,created_at:'2026-11-18T20:30:00Z',assigned_to:null,assigned_at:null,detail_url:'javascript:untrusted'});
 const queue = (rows=[row()]) => response(200,{items:rows,total:rows.length});
 const candidates = (rows=[{id:4,display_name:'<script>alert(1)</script>'}]) => response(200,{items:rows});
-const success = () => response(200,{id:41,status:'ASSIGNED',assigned_to:4,assigned_at:'2026-11-18T20:40:00Z'});
+const success = (assignedTo=4) => response(200,{id:41,status:'ASSIGNED',assigned_to:assignedTo,assigned_at:'2026-11-18T20:40:00Z'});
 function fixture(fetcher,login=false) {
-  const ids=['dispatch-page','dispatch-message','dispatch-login','dispatch-status','reload-dispatch','dispatch-content','assignment-form','assignment-fields','submit-assignment','dispatch-order','assigned-to','assignment-detail','queue-message','repairers-message'];
+  const ids=['dispatch-page','dispatch-message','dispatch-login','dispatch-status','reload-dispatch','dispatch-content','assignment-form','assignment-fields','assignment-legend','dispatch-order-label','submit-assignment','dispatch-order','assigned-to','assignment-detail','queue-message','repairers-message'];
   const e=Object.fromEntries(ids.map(id=>[id,new Element()]));
   e['dispatch-page'].dataset.loginAvailable=String(login); e['dispatch-status'].value='REPORTED';
   const page=mountDispatch({getElementById:id=>e[id],createElement:tag=>new Element(tag)},fetcher);
-  return {e,page,select:()=>{e['dispatch-order'].value='41';e['assigned-to'].value='4';},submit:()=>e['assignment-form'].listeners.submit({preventDefault(){}}),reload:()=>e['reload-dispatch'].listeners.click(),filter:()=>e['dispatch-status'].listeners.change()};
+  return {e,page,select:(targetId=4)=>{e['dispatch-order'].value='41';e['dispatch-order'].listeners.change();e['assigned-to'].value=String(targetId);},submit:()=>e['assignment-form'].listeners.submit({preventDefault(){}}),reload:()=>e['reload-dispatch'].listeners.click(),filter:()=>e['dispatch-status'].listeners.change()};
 }
 
 test('loading and pending submit disable repeats, success refreshes queue and links exact detail',async()=>{
@@ -54,22 +54,55 @@ test('loading and pending submit disable repeats, success refreshes queue and li
   assert.equal(f.e['submit-assignment'].disabled,true); // 成功后队列为空。
 });
 
-test('status filter loads requested state and never offers reassignment',async()=>{
+test('ASSIGNED queue offers reassignment to another eligible person while IN_REPAIR stays read-only',async()=>{
+  let posts=0;
   const seen=[];
   const f=fixture(async(url)=>{
     seen.push(url);
-    if(url==='/m3/repairers') return candidates();
+    if(url==='/m3/repairers') return candidates([{id:4,display_name:'当前受理人'},{id:5,display_name:'候选维修员'}]);
+    if(url.endsWith('/reassign')) { posts++; return success(5); }
     const state=new URL(url,'http://local').searchParams.get('status');
     return queue([{...row(state),assigned_to:4,assigned_at:'2026-11-18T21:00:00Z'}]);
   });
   await f.page.ready;
-  for(const state of ['ASSIGNED','IN_REPAIR']) {
-    f.e['dispatch-status'].value=state; await f.filter();
-    assert.ok(seen.includes('/m3/work-orders/dispatch?status='+state));
-    assert.equal(f.e['submit-assignment'].disabled,true);
-    assert.equal(f.e['dispatch-order'].children.length,1);
-    assert.match(f.e['dispatch-content'].children[0].children[0].children[3].textContent,/05:00:00（北京时间）/);
-  }
+  f.e['dispatch-status'].value='ASSIGNED'; await f.filter();
+  assert.ok(seen.includes('/m3/work-orders/dispatch?status=ASSIGNED'));
+  assert.equal(f.e['assignment-legend'].textContent,'重新指派');
+  assert.equal(f.e['submit-assignment'].textContent,'确认重新指派');
+  assert.equal(f.e['submit-assignment'].disabled,false);
+  assert.equal(f.e['dispatch-order'].children.length,2);
+  f.select(5);
+  assert.deepEqual(f.e['assigned-to'].children.map(node=>node.value),['','5']);
+  assert.match(f.e['dispatch-content'].children[0].children[0].children[3].textContent,/05:00:00（北京时间）/);
+  await f.submit();
+  assert.equal(posts,1);
+  assert.ok(seen.includes('/m3/work-orders/41/reassign'));
+  assert.match(f.e['dispatch-message'].textContent,/重新指派成功/);
+
+  f.e['dispatch-status'].value='IN_REPAIR'; await f.filter();
+  assert.ok(seen.includes('/m3/work-orders/dispatch?status=IN_REPAIR'));
+  assert.equal(f.e['submit-assignment'].disabled,true);
+  assert.equal(f.e['dispatch-order'].children.length,1);
+});
+
+test('assigned rows with no alternate candidate remain switchable to other orders',async()=>{
+  const f=fixture(async url=>{
+    if(url==='/m3/repairers') return candidates([{id:4,display_name:'维修员四'}]);
+    const state=new URL(url,'http://local').searchParams.get('status');
+    return queue(state==='ASSIGNED' ? [
+      {...row('ASSIGNED'),assigned_to:4,assigned_at:'2026-11-18T21:00:00Z'},
+      {...row('ASSIGNED'),id:42,assigned_to:5,assigned_at:'2026-11-18T21:00:00Z'},
+    ] : [row()]);
+  });
+  await f.page.ready;
+  f.e['dispatch-status'].value='ASSIGNED'; await f.filter();
+  f.e['dispatch-order'].value='41'; f.e['dispatch-order'].listeners.change();
+  assert.equal(f.e['assignment-fields'].disabled,false);
+  assert.equal(f.e['submit-assignment'].disabled,true);
+  assert.equal(f.e['assigned-to'].children.length,1);
+  f.e['dispatch-order'].value='42'; f.e['dispatch-order'].listeners.change();
+  assert.equal(f.e['submit-assignment'].disabled,false);
+  assert.deepEqual(f.e['assigned-to'].children.map(node=>node.value),['','4']);
 });
 
 test('empty queue or no qualified people are readable normal states with disabled assignment',async()=>{

@@ -6,10 +6,11 @@ import sqlite3
 from app.common.db import connect_database
 from app.m3.errors import ReportError
 from app.m3.models import AssignmentCreate, ORDER_STATES, ReportCreate, parse_order_id
+from app.m3.state_rules import InvalidStateTransition, validate_transition
 from app.m3.repository import (
     assign_reported_order, eligible_repairers, find_visible_order, insert_repair_order,
     list_dispatch_orders, list_owned_orders, list_assigned_orders, find_start_target,
-    start_assigned_order,
+    reassign_assigned_order, start_assigned_order,
 )
 
 
@@ -45,6 +46,13 @@ def _permissions_for(connection: sqlite3.Connection, user_id: int) -> set[str]:
 def _require_permission(permissions: set[str], code: str) -> None:
     if code not in permissions:
         raise ReportError(403, "forbidden", f"当前账号没有 {code} 权限")
+
+
+def _require_transition(current_state: str, target_state: str, message: str) -> None:
+    try:
+        validate_transition(current_state, target_state)
+    except InvalidStateTransition as error:
+        raise ReportError(409, "conflict", message) from error
 
 
 def _require_reporter(connection: sqlite3.Connection, reporter_id: int) -> None:
@@ -161,9 +169,9 @@ def start_repair(database_path: Path, user_id: int, raw_order_id: str) -> dict:
             raise ReportError(404, "not_found", "工单不存在或不可访问")
         if item["assigned_to"] != user_id:
             raise ReportError(403, "forbidden", "只有实际受理人可以开始维修")
-        # 后续可在此复用通用状态规则；对象授权必须在前，事务/条件更新仍保留。
-        if item["status"] != "ASSIGNED":
-            raise ReportError(409, "conflict", "工单状态已变化，仅已派单工单可以开始维修，请重新查询")
+        _require_transition(
+            item["status"], "IN_REPAIR", "工单状态已变化，仅已派单工单可以开始维修，请重新查询",
+        )
         if start_assigned_order(connection, order_id, user_id) != 1:
             raise ReportError(409, "conflict", "工单状态已变化，本次未开始维修，请重新查询")
         summary = connection.execute(
@@ -209,9 +217,9 @@ def assign_order(database_path: Path, user_id: int, raw_order_id: str, payload: 
         )
         if item is None:
             raise ReportError(404, "not_found", "工单不存在或不可访问")
-        # 后续在此接入通用状态规则；不能替代事务内重查、条件更新和 rowcount。
-        if item["status"] != "REPORTED":
-            raise ReportError(409, "conflict", "工单状态已变化，仅已报修工单可以派单，请刷新详情")
+        _require_transition(
+            item["status"], "ASSIGNED", "工单状态已变化，仅已报修工单可以派单，请刷新详情",
+        )
         if not eligible_repairers(connection, payload.assigned_to):
             raise ReportError(422, "invalid_repairer", "所选人员不具备当前维修资格，请重新加载候选")
         if assign_reported_order(connection, order_id, payload.assigned_to, user_id) != 1:
@@ -222,4 +230,36 @@ def assign_order(database_path: Path, user_id: int, raw_order_id: str, payload: 
         )
         if updated is None:
             raise RuntimeError("派单后无法读取工单")
+    return updated  # COMMIT 完成后返回；提交错误由上下文回滚并抛出。
+
+
+def reassign_order(database_path: Path, user_id: int, raw_order_id: str, payload: AssignmentCreate) -> dict:
+    _database_ready(database_path)
+    with connect_database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _schema_ready(connection, assignment=True)
+        _require_dispatcher(connection, user_id)
+        order_id = parse_order_id(raw_order_id)
+        item = None if order_id is None else find_visible_order(
+            connection, order_id, user_id=user_id,
+            allow_management=True, allow_own=False, allow_assigned=False,
+        )
+        if item is None:
+            raise ReportError(404, "not_found", "工单不存在或不可访问")
+        if item["status"] != "ASSIGNED":
+            raise ReportError(409, "conflict", "仅已派单且尚未开始维修的工单可以重新指派")
+        if item["assigned_to"] == payload.assigned_to:
+            raise ReportError(409, "conflict", "所选维修人员已是当前受理人")
+        if not eligible_repairers(connection, payload.assigned_to):
+            raise ReportError(422, "invalid_repairer", "所选人员不具备当前维修资格，请重新加载候选")
+        if reassign_assigned_order(
+            connection, order_id, item["assigned_to"], payload.assigned_to, user_id,
+        ) != 1:
+            raise ReportError(409, "conflict", "工单指派状态已变化，本次未重新指派，请刷新详情")
+        updated = find_visible_order(
+            connection, order_id, user_id=user_id,
+            allow_management=True, allow_own=False, allow_assigned=False,
+        )
+        if updated is None:
+            raise RuntimeError("重新指派后无法读取工单")
     return updated  # COMMIT 完成后返回；提交错误由上下文回滚并抛出。
