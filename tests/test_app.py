@@ -8,16 +8,41 @@ from app.common.config import PROJECT_ROOT, Settings, get_settings
 from app.main import create_app
 
 
-def test_homepage_describes_three_pending_modules_without_creating_database(
+HOMEPAGE_ENTRIES = (
+    "/m2/login",
+    "/m1/booking", "/m1/operations", "/m1/repair",
+    "/m2/apply", "/m2/approve",
+    "/m3/report", "/m3/my-orders", "/m3/dispatch", "/m3/assigned",
+)
+
+
+def test_homepage_links_every_module_page_without_creating_database(
     client: TestClient, settings: Settings
 ):
+    from html.parser import HTMLParser
+
+    class Links(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.hrefs = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "a":
+                self.hrefs.append(dict(attrs).get("href"))
+
     response = client.get("/")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert "校园资源服务平台" in response.text
-    assert "业务功能待接入" in response.text
     for module in ("/m1", "/m2", "/m3"):
         assert module in response.text
+    parser = Links()
+    parser.feed(response.text)
+    for entry in HOMEPAGE_ENTRIES:
+        assert entry in parser.hrefs
+        page = client.get(entry)
+        assert page.status_code == 200, entry
+        assert page.headers["content-type"].startswith("text/html"), entry
     assert not settings.database_path.exists()
 
 
