@@ -1,0 +1,10 @@
+.seat-list li {
+  margin-block: .5rem;
+  padding: .35rem .6rem;
+  border-inline-start: .25rem solid #65788b;
+}
+
+.seat-list [data-status="AVAILABLE"] { border-color: #228554; }
+.seat-list [data-status="RESERVED"] { border-color: #9d5228; }
+
+.seat-list [data-status="MAINTENANCE"] { border-color: #a12b38; }

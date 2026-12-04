@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>自习座位预约</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/m1/booking.css">
+  <script defer src="/assets/m1/booking.js"></script>
+</head>
+<body>
+  <main class="page">
+    <h1>自习座位预约</h1>
+    <nav aria-label="座位服务"><a href="/">返回首页</a><a id="repair-link" href="/m1/repair">设施报修</a><a href="/m1/operations">运营管理</a></nav>
+    <section class="module">
+      <h2>查找座位</h2>
+      <form id="search">
+        <p><label>房间 <select id="room" required></select></label></p>
+        <p id="capacity"></p>
+        <p><label>开始时间 <input id="start" type="datetime-local" step="3600" required></label></p>
+        <p><label>结束时间 <input id="end" type="datetime-local" step="3600" required></label></p>
+        <p>时间使用北京时间，请选择未来的整点。</p>
+        <p><label><input id="power-only" type="checkbox"> 仅显示带插座的座位</label></p>
+        <button>查询座位</button>
+      </form>
+      <p id="search-status" role="status"></p>
+      <ul id="seats" class="seat-list"></ul>
+      <form id="confirmation" hidden>
+        <p id="summary"></p>
+        <button>确认预约</button>
+        <button type="button" id="dismiss">返回选择</button>
+      </form>
+      <p id="booking-status" role="status"></p>
+    </section>
+    <section class="module">
+      <h2>我的预约</h2>
+      <button id="refresh">查询与刷新</button>
+      <p id="history-status" role="status"></p>
+      <p id="detail" role="status"></p>
+      <ul id="status-history"></ul>
+      <p id="reminders-status" role="status"></p>
+      <ul id="reminders" aria-label="预约提醒"></ul>
+      <ul id="history"></ul>
+      <form id="check-in" hidden>
+        <p id="check-in-title"></p>
+        <p><label>签到教室 <select id="check-in-room" required></select></label></p>
+        <p><label>教室签到码
+          <input id="check-in-code" inputmode="numeric" autocomplete="off"
+                 pattern="[0-9]{8}" maxlength="8" required>
+        </label></p>
+        <button>确认签到</button>
+        <button type="button" id="dismiss-check-in">关闭</button>
+      </form>
+      <p id="check-in-status" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>

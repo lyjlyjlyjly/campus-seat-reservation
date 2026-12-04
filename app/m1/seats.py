@@ -1,0 +1,51 @@
+"""通过 D 适配器读取座位详情并计算目标时段的预约状态。"""
+
+from dataclasses import dataclass
+from datetime import datetime
+from sqlite3 import Connection
+from typing import Iterable, Protocol
+
+from app.m1 import maintenance, opening_hours
+from app.m1.reservations import Spaces, interval, occupied
+
+
+@dataclass(frozen=True)
+class Seat:
+    id: int
+    label: str
+    location: str
+    has_power: bool
+
+
+class SeatCatalog(Spaces, Protocol):
+    def seats(self, db: Connection, room_id: int) -> Iterable[Seat]: ...
+
+
+def list_seats(
+    db: Connection, catalog: SeatCatalog, room_id: int,
+    start: datetime, end: datetime, power_only: bool,
+) -> list[dict]:
+    start, end = interval(start, end)
+    db.execute("BEGIN")
+    in_repair = bool(maintenance.active_rooms(db, room_id))
+    is_closed = bool(opening_hours.closed_rooms(db, start, end, room_id))
+    result = []
+    for seat in catalog.seats(db, room_id):
+        if power_only and not seat.has_power:
+            continue
+        if in_repair:
+            status = "MAINTENANCE"
+        elif is_closed or not catalog.available(db, seat.id, start, end):
+            status = "UNAVAILABLE"
+        elif occupied(db, seat.id, start, end):
+            status = "RESERVED"
+        else:
+            status = "AVAILABLE"
+        result.append({
+            "id": seat.id,
+            "label": seat.label,
+            "location": seat.location,
+            "has_power": seat.has_power,
+            "status": status,
+        })
+    return result

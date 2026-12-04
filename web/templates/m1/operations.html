@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>自习室运营</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/m1/operations.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <h1>自习室运营</h1>
+    <nav aria-label="运营导航"><a href="/m1/booking">返回预约</a></nav>
+    <form id="operations-form" class="module">
+      <p><label>教室 <select name="room" required></select></label></p>
+      <p><label>统计日期 <input name="date" type="date"></label>（北京时间）</p>
+      <button name="action" value="code">显示今日教室码</button>
+      <button name="action" value="statistics">查询统计</button>
+      <button name="action" value="maintenance-history" formnovalidate>查看维修下架记录</button>
+      <fieldset>
+        <legend>预约开放时段（北京时间）</legend>
+        <p><label>星期
+          <select name="weekday">
+            <option value="0">周一</option><option value="1">周二</option>
+            <option value="2">周三</option><option value="3">周四</option>
+            <option value="4">周五</option><option value="5">周六</option>
+            <option value="6">周日</option>
+          </select>
+        </label></p>
+        <p><label>开放整点 <input name="openHour" type="number" min="0" max="23" value="8"></label></p>
+        <p><label>关闭整点 <input name="closeHour" type="number" min="0" max="24" value="22"></label></p>
+        <p>起止时间相同表示全天关闭。恢复默认后沿用空间主数据规则。</p>
+        <button name="action" value="opening-hours" formnovalidate>查看已配置时段</button>
+        <button name="action" value="save-hours">保存选中星期</button>
+        <button name="action" value="clear-hours" formnovalidate>恢复选中星期默认</button>
+      </fieldset>
+    </form>
+    <p id="operations-status" role="status"></p>
+    <section id="operations-result" class="module" aria-live="polite" hidden></section>
+  </main>
+</body>
+</html>

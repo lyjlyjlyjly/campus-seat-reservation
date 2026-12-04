@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from app.bootstrap import initialize_database
 from app.common.db import connect_database
 from app.m1 import reservations
 
@@ -26,8 +27,13 @@ class ReservationsTest(unittest.TestCase):
             hour=2, minute=0, second=0, microsecond=0
         ) + timedelta(days=1)
         self.end = self.start + timedelta(hours=2)
-        with connect_database(self.path, create=True) as db:
-            db.executescript(Path("app/m1/sql/reservations.sql").read_text())
+        initialize_database(self.path)
+        with connect_database(self.path) as db:
+            db.execute(
+                "INSERT INTO app_user (id, username, password_hash, display_name) "
+                "VALUES (1, 'test_booker', 'test-only', '预约测试用户')"
+            )
+            db.executescript(Path("app/m1/sql/reservations.sql").read_text(encoding="utf-8"))
 
     def book(self, start=None, end=None, seat_id=1):
         with connect_database(self.path) as db:
