@@ -91,6 +91,14 @@ def start_work_order(
     return service.start_repair(request.app.state.settings.database_path, reporter_id, order_id)
 
 
+@router.post("/work-orders/{order_id}/complete")
+def complete_work_order(
+    order_id: str, payload: RepairStart, request: Request,
+    reporter_id: int = Depends(authenticated_reporter),
+) -> dict:
+    return service.complete_repair(request.app.state.settings.database_path, reporter_id, order_id)
+
+
 @router.post("/work-orders/{order_id}/assign")
 def assign_work_order(
     order_id: str, payload: AssignmentCreate, request: Request,

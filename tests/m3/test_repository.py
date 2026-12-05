@@ -31,6 +31,7 @@ def test_m3_r01_create_commits_normalized_text_and_server_time_across_connection
         "id": order_id, "reporter_id": 1, "room_id": 10,
         "fault_type": "ELECTRICAL", "description": text, "status": "REPORTED",
         "assigned_to": None, "assigned_by": None, "assigned_at": None, "started_at": None,
+        "completed_at": None, "accepted_at": None, "rating": None,
         "created_at": order["created_at"], "updated_at": order["created_at"],
     }
     # create 已退出连接；再次独立连接验证提交、参数绑定和共享数据未被改写。

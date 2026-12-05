@@ -12,9 +12,11 @@ class Element {
 }
 const response=(status,data)=>({status,ok:status>=200&&status<300,json:async()=>data});
 const row=(overrides={})=>({id:41,room_id:10,room_name:'<img src=x onerror=alert(1)>',fault_type:'OTHER',status:'ASSIGNED',
-  created_at:'2026-11-18T16:00:00Z',assigned_at:'2026-11-18T16:00:00Z',started_at:null,updated_at:'2026-11-18T16:00:00Z',can_start:true,...overrides});
+  created_at:'2026-11-18T16:00:00Z',assigned_at:'2026-11-18T16:00:00Z',started_at:null,completed_at:null,
+  updated_at:'2026-11-18T16:00:00Z',can_start:true,can_complete:false,...overrides});
 const list=(items=[row()])=>response(200,{items,total:items.length});
 const success=()=>response(200,{id:41,status:'IN_REPAIR',started_at:'2026-11-18T16:00:00Z',updated_at:'2026-11-18T16:00:00Z'});
+const completionSuccess=()=>response(200,{id:41,status:'PENDING_ACCEPTANCE',completed_at:'2026-11-18T16:00:00Z',updated_at:'2026-11-18T16:00:00Z'});
 const nodes=node=>[node,...node.children.flatMap(nodes)];
 function fixture(fetcher,login=false) {
   const e=Object.fromEntries(['assigned-page','assigned-message','assigned-login','assigned-status','reload-assigned','assigned-content'].map(id=>[id,new Element()]));
@@ -47,10 +49,46 @@ test('loads safe text/Beijing time and posts exactly once with empty object, the
 });
 
 test('read-only and in-repair records offer details without a start action',async()=>{
-  const f=fixture(async()=>list([row({can_start:false}),row({id:42,status:'IN_REPAIR',can_start:true})]));
+  const f=fixture(async()=>list([row({can_start:false}),row({id:42,status:'IN_REPAIR',can_start:true,can_complete:false})]));
   await f.app.ready;
   assert.equal(f.buttons().length,0);
   assert.equal(nodes(f.e['assigned-content']).filter(n=>n.tag==='a').length,2);
+});
+
+test('in-repair records with permission offer completion and post exactly once',async()=>{
+  let finish,posts=0;
+  const f=fixture(async(url,opts)=>{
+    if(opts.method!=='POST') return list([row({status:'IN_REPAIR',started_at:'2026-11-18T16:00:00Z',can_start:false,can_complete:true})]);
+    posts++; assert.equal(url,'/m3/work-orders/41/complete'); assert.equal(opts.body,'{}'); assert.equal(opts.credentials,'same-origin');
+    return new Promise(resolve=>{finish=resolve;});
+  });
+  await f.app.ready;
+  assert.match(f.text(),/提交完工 #41/);
+  const button=f.buttons()[0]; const sending=button.listeners.click(); await button.listeners.click();
+  assert.equal(posts,1); assert.equal(button.disabled,true);
+  finish(completionSuccess()); await sending;
+  assert.equal(f.buttons().length,0); assert.match(f.text(),/待验收/);
+  assert.match(f.text(),/完工：2026-11-19 00:00:00/);
+  assert.equal(f.e['assigned-message'].dataset.kind,'success');
+});
+
+test('pending acceptance records are loaded without actions',async()=>{
+  const f=fixture(async()=>list([row({status:'PENDING_ACCEPTANCE',can_start:false,can_complete:false,completed_at:'2026-11-18T16:00:00Z'})]));
+  await f.app.ready;
+  assert.equal(f.buttons().length,0);
+  assert.match(f.text(),/待验收/);
+  assert.match(f.text(),/完工：2026-11-19 00:00:00/);
+});
+
+test('completion result unknown never auto retries and blocks the row',async()=>{
+  let posts=0;
+  const f=fixture(async(url,opts)=>{
+    if(opts.method!=='POST') return list([row({status:'IN_REPAIR',started_at:'2026-11-18T16:00:00Z',can_start:false,can_complete:true})]);
+    posts++; throw new Error('offline');
+  });
+  await f.app.ready; const button=f.buttons()[0]; await button.listeners.click(); await button.listeners.click();
+  assert.equal(posts,1); assert.equal(button.disabled,true);
+  assert.match(f.e['assigned-message'].textContent,/提交完工结果不明/);
 });
 
 test('empty list/filter and successful start remove item from ASSIGNED view',async()=>{

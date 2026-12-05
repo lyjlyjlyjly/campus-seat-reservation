@@ -58,7 +58,7 @@ def v1_database(tmp_path):
 
 @pytest.fixture
 def database(v1_database, migrations_dir):
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 3
+    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 4
     return v1_database
 
 
@@ -70,6 +70,7 @@ def insert_order():
             "description": "灯管闪烁", "status": "REPORTED",
             "assigned_to": None, "assigned_by": None,
             "assigned_at": None, "started_at": None,
+            "completed_at": None, "accepted_at": None, "rating": None,
             "created_at": "2026-11-12T03:00:00Z", "updated_at": "2026-11-12T03:00:00Z",
         }
         assert set(overrides) <= set(values)

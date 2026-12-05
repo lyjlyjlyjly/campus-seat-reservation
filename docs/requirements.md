@@ -6,7 +6,7 @@
 
 ## 当前整合状态
 
-main 已包含共享 V1 schema、种子、G2 登录会话及 M3 首阶段源码。PR #32 已于 2026-12-04 将 M3 V2 工单迁移合入；LOCAL-021 于 2026-12-05 新增 V3 正式初始化五项 `repair:*` 权限与固定角色映射，演示账号已具备报修、派单和开始维修授权。真实账号联调和浏览器人工验收仍待完成。G2 会话认证与 M2 申请审批的实现范围见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)。
+main 已包含共享 V1 schema、种子、G2 登录会话及 M3 首阶段源码。PR #32 已于 2026-12-04 将 M3 V2 工单迁移合入；LOCAL-021 于 2026-12-05 新增 V3 正式初始化五项 `repair:*` 权限与固定角色映射，演示账号已具备报修、派单和开始维修授权；LOCAL-022 新增 V4 完工状态，实际受理人可把维修中工单提交为待验收。真实账号联调和浏览器人工验收仍待完成。G2 会话认证与 M2 申请审批的实现范围见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)。
 
 此前整合批次及其 PR/CI 记录见 [LOCAL-010](specs/LOCAL-010-branch-integration.md)；本次 G2 候选分支的范围与待验收项见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)。源码合入和 CI 通过不代表公共契约已批准或人工验收完成。
 
@@ -49,7 +49,7 @@ main 已包含共享 V1 schema、种子、G2 登录会话及 M3 首阶段源码�
 |---|---|---|---|---|
 | M3-R01 | 文字报修 | Given 登录用户和有效房间/座位，When 提交类型及描述，Then 创建 REPORTED 工单；未知位置、缺少必填信息时拒绝。 | 房间报修、创建、本人查询及正式 V2 工单表已合入（PR #32）；V3 已初始化 `repair:*` 权限（LOCAL-021）；真实账号联调和浏览器人工验收待完成；座位、图片未实现 | [正式迁移与验证](specs/LOCAL-016-m3-repair-order-migration.md)、[权限初始化](specs/LOCAL-021-m3-repair-permissions.md)、[文本规范化](specs/M3-LOCAL-003-report-validation.md)、[创建](specs/M3-LOCAL-005-report-create.md)、[本人查询](specs/M3-LOCAL-006-order-queries.md)；模块代码 CI 证据见 [LOCAL-010](specs/LOCAL-010-branch-integration.md) |
 | M3-R02 | 手动派单 | Given REPORTED 工单与合法维修人员，When 管理员指派，Then 记录受理人并进入 ASSIGNED；无权限者不能派单。 | 模块源码与正式 V2 工单表已合入（PR #32）；V3 已初始化 `repair:assign`（LOCAL-021）；真实账号联调和人工验收待完成 | [M3-LOCAL-007](specs/M3-LOCAL-007-manual-assignment.md)、[PR #20](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/20)、[LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)、[LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)；人员资格与真实登录仍待联调 |
-| M3-R03 | 工单状态流转 | Given 已派单工单，When 授权人员开始维修，Then ASSIGNED→IN_REPAIR；非法跳转被拒绝且原状态不变。 | 首阶段本人受理、开始维修与状态规则已合入；PR #32 补齐正式三状态工单表；LOCAL-018 增加维修开始前重新指派；V3 初始化 `repair:start`（LOCAL-021）；完工验收与退回延期 R1 | [状态规则](specs/M3-LOCAL-002-state-transitions.md)、[开始维修](specs/M3-LOCAL-008-start-repair.md)、[LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)、[LOCAL-018](specs/LOCAL-018-m3-reassignment.md)、[LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)；首阶段不代表全部状态流转交付 |
+| M3-R03 | 工单状态流转 | Given 已派单工单，When 授权人员开始维修，Then ASSIGNED→IN_REPAIR；非法跳转被拒绝且原状态不变。 | 首阶段本人受理、开始维修与状态规则已合入；PR #32 补齐正式工单表；LOCAL-018 增加维修开始前重新指派；V3 初始化 `repair:start`（LOCAL-021）；LOCAL-022 增加 IN_REPAIR→PENDING_ACCEPTANCE 完工提交；报修人验收、退回与评价延期 R1 | [状态规则](specs/M3-LOCAL-002-state-transitions.md)、[开始维修](specs/M3-LOCAL-008-start-repair.md)、[LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)、[LOCAL-018](specs/LOCAL-018-m3-reassignment.md)、[LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)、[LOCAL-022](specs/LOCAL-022-m3-completion.md)；首阶段不代表全部状态流转交付 |
 | M3-R04 | 超时升级 | Given 已超过获准派单/维修时限的工单，When 超时处理，Then 按确认规则升级且可追溯；通知方式待确认。 | 延期 R1 | — |
 | M3-R05 | 验收与评价 | Given 待验收工单，When 报修人验收，Then 通过后 DONE 并可保存 1–5 星评价，失败退回 IN_REPAIR；他人不可验收。 | 延期 R1 | — |
 | M3-R06 | 维修下架座位及恢复 | Given 合法维修工单，When 经 HTTP 进入维修/验收完成，Then M1 下架/恢复座位，失败和重试符合冻结契约。 | 延期 R1；见 ADR-003 | — |
@@ -72,7 +72,7 @@ main 已包含共享 V1 schema、种子、G2 登录会话及 M3 首阶段源码�
 | 仓库骨架与协作规则 | 可启动入口、三组目录、规则和 Note、统一 CI 检查、按三组绘图；实际验收见 spec。 | [SPEC-000](specs/000-repository-bootstrap.md)，待人工验收 |
 | 正式公共层与技术决策 | 真实三组确认，ADR 状态有证据，成员与目录映射可追溯。 | [决策索引](decisions/README.md)，尚待确认 |
 | 测试部署、生产审批与回滚 | 检查后自动部署测试环境；人工发布生产、可追溯版本和数据库备份/回滚演练。 | 本轮延期，见 [发布安排](release-process.md) |
-| schema 演进演示 | 从空库重放真实业务迁移，再展示一次新增版本和兼容性处理。 | V2 增加工单表，V3 增加报修权限映射；空库与 V1 升级行为见 [LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)、[LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)，课程展示和人工验收仍待完成 |
+| schema 演进演示 | 从空库重放真实业务迁移，再展示一次新增版本和兼容性处理。 | V2 增加工单表，V3 增加报修权限映射，V4 重建工单表并增加完工状态；空库、V1 与 V3 升级行为见 [LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)、[LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)、[LOCAL-022](specs/LOCAL-022-m3-completion.md)，课程展示和人工验收仍待完成 |
 | 行为与故意破坏实验 | 每个业务模块有真实测试，至少一次破坏规则导致测试失败并恢复。 | G2/M3 来源规格保留原日期的实验记录；本轮未重做，M1 尚待实现与留证；基础设施检查和模块 CI 不替代人工验收 |
 
 ## 更新规则与风险

@@ -66,7 +66,7 @@ def get_repair_order(database_path: Path, order_id: int) -> dict[str, object] | 
         row = connection.execute(
             """SELECT id, reporter_id, room_id, fault_type, description, status,
                       assigned_to, assigned_by, assigned_at, started_at,
-                      created_at, updated_at
+                      completed_at, accepted_at, rating, created_at, updated_at
                FROM repair_order WHERE id = ?""",
             (order_id,),
         ).fetchone()
@@ -93,7 +93,8 @@ def find_visible_order(
     row = connection.execute(
         """SELECT o.id, o.reporter_id, o.room_id, r.name AS room_name,
                   o.fault_type, o.description, o.status, o.assigned_to, o.assigned_by,
-                  o.assigned_at, o.started_at, o.created_at, o.updated_at
+                  o.assigned_at, o.started_at, o.completed_at, o.accepted_at, o.rating,
+                  o.created_at, o.updated_at
            FROM repair_order AS o JOIN room AS r ON r.id = o.room_id
            WHERE o.id = ? AND (
                ? OR (? AND o.reporter_id = ?) OR (? AND o.assigned_to = ?)
@@ -116,7 +117,7 @@ def list_dispatch_orders(connection: sqlite3.Connection, status: str) -> list[di
 def list_assigned_orders(connection: sqlite3.Connection, user_id: int, status: str | None) -> list[dict]:
     """固定 SQL 本人范围；状态过滤不改变受理人条件。"""
     sql = """SELECT o.id, o.room_id, r.name AS room_name, o.fault_type, o.status,
-                    o.created_at, o.assigned_at, o.started_at, o.updated_at
+                    o.created_at, o.assigned_at, o.started_at, o.completed_at, o.updated_at
              FROM repair_order AS o JOIN room AS r ON r.id = o.room_id
              WHERE o.assigned_to = ?"""
     parameters = (user_id,)
@@ -127,7 +128,7 @@ def list_assigned_orders(connection: sqlite3.Connection, user_id: int, status: s
 
 
 def find_start_target(connection: sqlite3.Connection, order_id: int) -> dict | None:
-    """只供已通过 start 功能授权的服务做对象/状态判断，不授予正文读取权。"""
+    """只供已通过动作授权的服务做对象/状态判断，不授予正文读取权。"""
     row = connection.execute(
         "SELECT id, status, assigned_to FROM repair_order WHERE id = ?", (order_id,),
     ).fetchone()
@@ -140,6 +141,16 @@ def start_assigned_order(connection: sqlite3.Connection, order_id: int, user_id:
     return connection.execute(
         """UPDATE repair_order SET status='IN_REPAIR', started_at=?, updated_at=?
            WHERE id=? AND status='ASSIGNED' AND assigned_to=?""",
+        (timestamp, timestamp, order_id, user_id),
+    ).rowcount
+
+
+def complete_in_repair_order(connection: sqlite3.Connection, order_id: int, user_id: int) -> int:
+    """由调用者管理事务；本人、IN_REPAIR 条件防止重复覆盖首次完工时间。"""
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return connection.execute(
+        """UPDATE repair_order SET status='PENDING_ACCEPTANCE', completed_at=?, updated_at=?
+           WHERE id=? AND status='IN_REPAIR' AND assigned_to=?""",
         (timestamp, timestamp, order_id, user_id),
     ).rowcount
 
