@@ -11,7 +11,8 @@ from app.m2 import expiration
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="撤销已超时的待审批教室申请；时限由 M2_APPROVAL_TIMEOUT_HOURS 配置"
+        description="撤销已超时的待审批教室申请；时限由 M2_APPROVAL_TIMEOUT_HOURS 配置",
+        epilog="本命令每次只处理一次；请由部署方的周期调度器定期调用。",
     )
     parser.parse_args(argv)
     try:

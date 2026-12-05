@@ -130,7 +130,9 @@ def test_m2_r04_cli_help_names_required_timeout_configuration(capsys):
         main(["--help"])
 
     assert result.value.code == 0
-    assert "M2_APPROVAL_TIMEOUT_HOURS" in capsys.readouterr().out
+    help_text = capsys.readouterr().out
+    assert "M2_APPROVAL_TIMEOUT_HOURS" in help_text
+    assert "周期调度器定期调用" in help_text
 
 
 def test_m2_r04_cli_runs_real_expiration_logic(seeded_settings, monkeypatch, capsys):
