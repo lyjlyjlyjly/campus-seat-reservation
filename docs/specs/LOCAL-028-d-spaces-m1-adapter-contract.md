@@ -1,12 +1,12 @@
 # LOCAL-028：D-R03 楼宇/座位主数据与 M1 adapter 契约提案
 
-日期：2026-12-05。状态：提案，等待 G1、G2、G3 确认。责任组：G3（具体负责人待认领）。Issue：未创建，使用本地任务编号 LOCAL-028。本文只供负责人审阅，不代表共享字段、接口或迁移顺序已经批准。
+日期：2026-12-05。状态：提案，等待 G1、G2、G3 确认。责任组：G3（具体负责人待认领）。Issue：未创建，使用本地任务编号 LOCAL-028。PR #45 已合入本文，但 GitHub Review API 没有评审记录；合入不代表共享字段、接口或迁移顺序获批。本文只供负责人审阅，不代表共享契约已批准。
 
 ## 背景与追踪
 
 需求：[D-R03](../requirements.md)；受影响的消费方包括 M1-R01、M1-R03、M1-R07、M1-R10 和现有 M2/M3 房间引用。架构分工见[架构说明](../architecture.md)。相关规格：[M1-LOCAL-004 座位详情](M1-LOCAL-004-seat-details.md)、[M1-LOCAL-007 预约迁移候选](M1-LOCAL-007-reservation-migration.md)、[M1-LOCAL-012 开放时段](M1-LOCAL-012-opening-hours.md)、[M1-LOCAL-013 维修占用](M1-LOCAL-013-maintenance-holds.md)。持久取舍仍以 [ADR-001 公共层归属](../../.agents/notes/proposed/architecture/2026-10-20-adr-001-public-layer-ownership.md) 和 [ADR-003 座位状态边界](../../.agents/notes/proposed/architecture/2026-10-20-adr-003-seat-state-integration.md) 为准；二者当前均为 proposed，不因本规格而采纳。
 
-截至 2026-12-05，基于 `origin/main=3dc66e5`，正式迁移为 V1–V4。V1 的 `room` 目前含 `id/name/capacity/is_active`；V1 种子有 3 间虚构教室，没有 building 或 seat 表。V2/V4 的 `repair_order.room_id` 和 V1 的 `room_application.room_id` 都引用 `room.id`。`app/d/spaces/__init__.py` 仍是占位；M1 已有读取协议和座位展示逻辑，但 `app/main.py` 未设置 `application.state.m1_spaces`，所以依赖该 adapter 的 M1 查座、预约与签到等路由在当前装配下 fail closed 并返回 503。
+截至 2026-12-05，基于 `origin/main=8aba9af`，正式迁移为 V1–V5。PR #46 已将 M1 预约、预约状态历史、开放时段和维修占用表纳入 V5；`reservation.seat_id` 目前只有正整数检查，没有引用 seat 表的外键。V1 的 `room` 含 `id/name/capacity/is_active`；V1 种子有 3 间虚构教室，没有 building 或 seat 表。V2/V4 的 `repair_order.room_id` 和 V1 的 `room_application.room_id` 都引用 `room.id`。`app/d/spaces/__init__.py` 仍是占位；M1 已有读取协议和座位展示逻辑，但 `app/main.py` 未设置 `application.state.m1_spaces`，所以依赖该 adapter 的 M1 查座、预约与签到等路由在当前装配下 fail closed 并返回 503。
 
 PJ-计划书 §4 的 D-R03 硬性要求是楼宇、房间（类型、院系、容量）、座位（编号、插座）的空间主数据，提供增删改查和种子数据。当前基线把 D-R03 标为 G3 范围；本提案只讨论其中的 schema 与 M1 只读 adapter 契约，不把管理 CRUD 从 D-R03 删除或标成已完成。管理 CRUD 和种子实现仍须在后续 G3 实施任务中交付。
 
@@ -69,14 +69,14 @@ M1 目前的协议形状来自 `app/m1/reservations.py`、`app/m1/seats.py`：
 
 ## 迁移顺序依赖
 
-main 当前的最新正式版本是 V4，不能由本提案预留后续版本。LOCAL-026 的独立候选提交 `56e1034` 使用 `V5__m1_reservations.sql` 添加预约、历史、开放时段和维修占用表；该候选中的 `reservation.seat_id` 只有正整数检查，没有引用 seat 表的外键，且尚未包含在 `origin/main=3dc66e5`。
+main 当前的最新正式版本是 V5。PR #46 已合入 `V5__m1_reservations.sql`；不能在该迁移提交后改写 V5，也不能让 D-R03 重复使用 V5。D-R03 的正式迁移及 `reservation.seat_id` 的外键策略仍须 G1/G2/G3 确认。
 
-因此不能让 D-R03 和 LOCAL-026 各自提交一个 V5，也不能在迁移进入 main 后改写 V5。G1/G3（并由 G2 确认 room 兼容性）须在编写 schema 前确认顺序，例如：
+可评审的后续顺序有两种：
 
-1. 若先接纳 LOCAL-026 的 V5，则 D 主数据使用后续新版本；是否及何时通过新增迁移重建预约表并为 `seat_id` 增加 FK，必须明确。
-2. 若要在首个正式预约迁移中建立 `reservation.seat_id` 到 D seat 的 FK，则需在任何迁移合入前由 G1/G3 协调调整顺序，让 D seat 表先于预约表存在；该选择会影响 LOCAL-026，不能由本提案单方面改动其分支。
+1. **候选 A：保留数据库外键。** 后续版本先创建 D 的 building/seat 表并扩展 room；再用新的迁移重建 reservation 表，为 `seat_id` 增加外键。须另行决定旧 reservation 数据的保留、映射或拒绝规则及版本编号。
+2. **候选 B：只用应用层校验。** 后续版本创建 D 空间表，但 reservation 暂不增加 seat 外键；由 M1 在创建预约时通过只读 adapter 校验 seat 归属。此方案迁移较简单，但数据库无法阻止非法 seat 引用。
 
-迁移顺序和 seat FK 是负责人确认项。本提案不指定最终版本号，也不编辑 LOCAL-026。
+候选方案不预定版本号，也未被采纳。不得因 LOCAL-026 的旧候选提交而重排或改写已合入的 V5；G1/G3（并由 G2 确认 room 兼容性）应在新增 schema 实现前明确迁移顺序、外键策略及旧数据处理。
 
 ## 不涵盖的范围
 
