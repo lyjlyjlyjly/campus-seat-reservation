@@ -44,6 +44,6 @@ AI 初始建议与采用方案：A。人的授权依据：用户于 2026-12-05 �
 
 ## 实际验证与交付
 
-`.venv` Python 3.10：`python -m pytest tests/m2/test_expiration.py -q` → 9 passed；`python -m pytest tests/m2 -q` → 26 passed。测试使用正式迁移与虚构种子库；覆盖两种待审状态、时限边界、开始时间、终态隔离、重复运行、无效配置及 CLI。`git diff --cached --check` → 通过。全仓 `scripts/ci.py` 待提交后重跑；PR CI 与人工验收待完成。
+`.venv` Python 3.10：`python -m pytest tests/m2/test_expiration.py -q` → 9 passed；`python -m pytest tests/m2 -q` → 26 passed。测试使用正式迁移与虚构种子库；覆盖两种待审状态、时限边界、开始时间、终态隔离、重复运行、无效配置及 CLI。`git diff --cached --check` → 通过。提交 `9bc3e96` 后执行 `python scripts/ci.py` → All checks passed，656 passed，2 条依赖弃用警告。PR CI 与人工验收待完成。
 
 PR 编号与远端 CI 状态：待创建。人工验收人、日期、依据：待验收。
