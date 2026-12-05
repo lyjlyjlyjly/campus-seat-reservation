@@ -14,5 +14,8 @@
 .m3-orders dt { font-weight: 600; color: #4c6172; }
 .m3-orders dd { margin: 0; overflow-wrap: anywhere; }
 .m3-orders .order-description { white-space: pre-wrap; }
+.m3-orders .order-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 24px; }
+.m3-orders .order-actions h2 { flex-basis: 100%; margin: 0 0 4px; }
+.m3-orders .order-actions select { font: inherit; padding: 6px 10px; border: 1px solid #245d84; border-radius: 6px; }
 .m3-orders [hidden] { display: none; }
 @media (max-width: 520px) { .m3-orders dl { grid-template-columns: 1fr; gap: 4px; } .m3-orders dd { margin-bottom: 12px; } }

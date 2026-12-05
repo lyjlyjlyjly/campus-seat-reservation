@@ -340,6 +340,14 @@ def test_m3_r03_module_flow_report_assign_start_query(start_client,start_identit
     detail=start_client.get(f'/m3/work-orders/{order_id}')
     assert detail.json()['status']=='PENDING_ACCEPTANCE'
     assert detail.json()['completed_at']==finished.json()['completed_at']
+    assert detail.json()['can_accept'] is True and detail.json()['can_reject'] is True
+    accepted=start_client.post(f'/m3/work-orders/{order_id}/accept',json={'rating':4})
+    assert accepted.status_code==200 and accepted.json()['status']=='DONE' and accepted.json()['rating']==4
+    detail=start_client.get(f'/m3/work-orders/{order_id}')
+    assert detail.json()['status']=='DONE'
+    assert detail.json()['accepted_at']==accepted.json()['accepted_at']
+    assert detail.json()['rating']==4
+    assert detail.json()['can_accept'] is False and detail.json()['can_reject'] is False
 
 
 def test_m3_r03_complete_commits_pending_acceptance_and_preserves_start_fields(start_client,start_identity,start_data,database):

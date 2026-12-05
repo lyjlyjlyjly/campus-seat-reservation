@@ -1,12 +1,14 @@
 # M3 整合交接（唯一维护入口）
 
+2026-12-05 LOCAL-023 更新：开放报修人对本人待验收工单的验收与驳回。`POST /m3/work-orders/{order_id}/accept` 接受可选 `rating`（严格 1–5 整数，省略或 null 表示不评价），状态 `PENDING_ACCEPTANCE → DONE`；`POST /m3/work-orders/{order_id}/reject` 必须为空 JSON `{}`，状态退回 `IN_REPAIR` 并清空完工/验收/评价字段。两动作都要求 ACTIVE、`repair:report` 且事务内确认当前用户为报修人；详情新增只读 `can_accept`/`can_reject`，详情页据此显示验收控件。无需新迁移。真实账号与浏览器验收仍待执行。详见 [LOCAL-023](../specs/LOCAL-023-m3-acceptance.md)。
+
 2026-12-05 LOCAL-022 更新：新增 `database/migrations/V4__m3_repair_completion.sql`，重建 `repair_order` 以加入 `PENDING_ACCEPTANCE`、`DONE` 状态及 `completed_at`、`accepted_at`、`rating` 列；实际受理人可经 `POST /m3/work-orders/{order_id}/complete` 把 `IN_REPAIR` 提交为 `PENDING_ACCEPTANCE`，完整迁移链版本为 4。报修人验收、退回与评价接口尚未开放，`DONE` 仅作 schema 预留。详见 [LOCAL-022](../specs/LOCAL-022-m3-completion.md)。
 
 2026-12-05 LOCAL-021 更新：新增 `database/migrations/V3__m3_repair_permissions.sql`，正式初始化 `repair:report`、`repair:read_own`、`repair:assign`、`repair:read_assigned`、`repair:start` 五项权限及固定角色映射；迁移链版本当时为 3。映射沿用本文件原有暂定方案，仍待 G2/迁移负责人评审；真实登录、浏览器及并发人工验收仍未执行。详见 [LOCAL-021](../specs/LOCAL-021-m3-repair-permissions.md)。
 
 2026-12-04 LOCAL-018 更新：PR #32 已将 `database/migrations/V2__m3_repair_order.sql` 合入 `main`，M3 schema 测试从正式迁移链构建隔离库并覆盖 V1 升级；PR CI 成功。V2 不含 `repair:*` 权限，真实账号执行 M3 操作和浏览器人工验收仍待完成。当前 LOCAL-018 在 `ASSIGNED` 工单开始维修前增加重新指派能力，不改变 `/assign` 原有语义、状态名或 schema；本地全仓 CI 通过，远端 PR CI 和评审待完成。详见 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md) 与 [LOCAL-018](../specs/LOCAL-018-m3-reassignment.md)。
 
-本文件维护 M3 的模块能力、实际合入状态及公共接入依赖；各批 spec 保留各自范围、选择和验证记录。最新功能来源为 [M3-LOCAL-008](../specs/M3-LOCAL-008-start-repair.md)，原交接复核见 [009](../specs/M3-LOCAL-009-integration-review.md)。派单、查询、创建与持久化基础分别见 [007](../specs/M3-LOCAL-007-manual-assignment.md)、[006](../specs/M3-LOCAL-006-order-queries.md)、[005](../specs/M3-LOCAL-005-report-create.md)、[004](../specs/M3-LOCAL-004-persistence.md)。各批按可替换的暂定契约独立开发；**暂定契约不等于团队批准**，公共接入仍须协调相关负责人。
+本文件维护 M3 的模块能力、实际合入状态及公共接入依赖；各批 spec 保留各自范围、选择和验证记录。最新功能来源为 [LOCAL-023](../specs/LOCAL-023-m3-acceptance.md)，此前为 [LOCAL-022](../specs/LOCAL-022-m3-completion.md) 与 [M3-LOCAL-008](../specs/M3-LOCAL-008-start-repair.md)，原交接复核见 [009](../specs/M3-LOCAL-009-integration-review.md)。派单、查询、创建与持久化基础分别见 [007](../specs/M3-LOCAL-007-manual-assignment.md)、[006](../specs/M3-LOCAL-006-order-queries.md)、[005](../specs/M3-LOCAL-005-report-create.md)、[004](../specs/M3-LOCAL-004-persistence.md)。各批按可替换的暂定契约独立开发；**暂定契约不等于团队批准**，公共接入仍须协调相关负责人。
 
 LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线为 [a6d1b74aaee60805c952424663ac4b3539290237](https://github.com/lyjlyjlyjly/campus-seat-reservation/commit/a6d1b74aaee60805c952424663ac4b3539290237)，对应 #21 合入后的代码。以下状态以该次接收为准，后续整合记录见 [LOCAL-010](../specs/LOCAL-010-branch-integration.md)。
 
@@ -14,11 +16,11 @@ LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线�
 
 ## 当前能力与边界
 
-- **M3 已发布模块代码覆盖房间创建、本人查询、手动派单、本人受理、开始维修、提交完工及正式工单迁移；LOCAL-018 增加维修开始前重新指派，LOCAL-022 增加维修中→待验收。** 模块代码合入和 CI 成功不等于真实账号流程、浏览器或公共契约已验收。
+- **M3 已发布模块代码覆盖房间创建、本人查询、手动派单、本人受理、开始维修、提交完工、报修人验收/驳回评价及正式工单迁移；LOCAL-018 增加维修开始前重新指派，LOCAL-022 增加维修中→待验收，LOCAL-023 增加待验收→完成/维修中。** 模块代码合入和 CI 成功不等于真实账号流程、浏览器或公共契约已验收。
 - `main` 默认迁移目录会把新库初始化到 `schema_version=4`，创建 `repair_order` 并由 V3 初始化五项 `repair:*` 权限，V4 重建工单表加入完工/验收列与待验收、完成状态。迁移测试使用完整正式迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
 - G2 的 `current_user`、会话路由及登录页面已随 PR #28 合入；V3 已提供正式 repair 权限映射，真实账号端到端验收仍待完成。
 - 状态规则与报修文本规范化已分别随 PR #29、#30 接入派单/开始维修和报修模型；相关模块验证记录见 [LOCAL-014](../specs/LOCAL-014-m3-state-rule-integration.md) 与 [LOCAL-015](../specs/LOCAL-015-m3-report-text-normalizer.md)。
-- 维修中工单可由实际受理人提交为待验收（LOCAL-022）；报修人验收/退回、完成、评价、座位、超时及 M3→M1 仍未实现；维修开始前的重新指派由 LOCAL-018 单独交付。M3-R03 仍只部分实现。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
+- 维修中工单可由实际受理人提交为待验收（LOCAL-022）；报修人可验收通过（可选 1–5 星评价）或驳回返修（LOCAL-023），`DONE` 已可达。座位报修、超时升级及 M3→M1 写回仍未实现；维修开始前的重新指派由 LOCAL-018 单独交付。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
 
 ### 原批次与本次整合 PR
 
@@ -91,10 +93,11 @@ git diff origin/main...origin/m3/local-005-report-create
 | [app/m3/service.py](../../app/m3/service.py) | 创建仍用 BEGIN IMMEDIATE；`list_my_orders` / `read_order` 用只读连接 + BEGIN，在同一快照内检查 ACTIVE、真实权限并查询。`_require_active_user`、`_permissions_for` 分离身份有效性与权限；`_require_reporter` 保留为创建入口。房间规则集中在 `reportable_rooms` |
 | 上述 service / repository 的派单入口 | `dispatch_queue` / `list_repairers` 只读事务；`assign_order` 写事务。`eligible_repairers` 统一人员资格；`assign_reported_order` 只更新 id/status 匹配记录，调用者检查 rowcount 并提交。派单相关 `_schema_ready(..., assignment=True)` 额外检查 role 表 |
 | 上述 service / repository 的受理/开始/完工入口 | `assigned_orders` / `list_assigned_orders` 同一只读快照授权并按本人 SQL 过滤；`start_repair` 写事务，`find_start_target` 只取 id/status/assigned_to，`start_assigned_order` 条件更新；`complete_repair` 复用同一目标查询与 `repair:start` 权限，`complete_in_repair_order` 只匹配 IN_REPAIR 和本人。动作操作不复用详情读取或派单候选资格 |
+| 上述 service / repository 的验收/驳回入口 | `accept_repair` / `reject_repair` 在写事务中验证 ACTIVE、`repair:report` 与报修人身份；`find_reporter_target` 只取 id/status/reporter_id，`accept_pending_order` / `reject_pending_order` 只匹配 PENDING_ACCEPTANCE 和本人。`read_order` 增加只读 `can_accept`/`can_reject`，不作为写授权 |
 | [app/m3/identity.py](../../app/m3/identity.py) | `authenticated_reporter(request)`：唯一真实身份接入入口，仅提取服务端用户 ID，不接受请求身份参数 |
 | [app/m3/models.py](../../app/m3/models.py) / [app/m3/errors.py](../../app/m3/errors.py) / [app/m3/router.py](../../app/m3/router.py) | 严格创建模型、路径 ID 校验、M3 专属错误转换及路由；动态 work-orders/{order_id} 排在静态路径之后，没有全局 handler 改动 |
 | [web/templates/m3/report.html](../../web/templates/m3/report.html) / [report.js](../../web/assets/m3/report.js) / [report.css](../../web/assets/m3/report.css) | 房间表单；复用公共 CSS 和静态资源挂载，失败保留输入，结果不明时禁止直接重发 |
-| [my-orders.html](../../web/templates/m3/my-orders.html) / [order-detail.html](../../web/templates/m3/order-detail.html) / [orders.js](../../web/assets/m3/orders.js) / [orders.css](../../web/assets/m3/orders.css) | 本人列表与详情；安全文本、保留正文换行、北京时间、空/加载/失败状态。刷新鉴权失败时清除上次正文 |
+| [my-orders.html](../../web/templates/m3/my-orders.html) / [order-detail.html](../../web/templates/m3/order-detail.html) / [orders.js](../../web/assets/m3/orders.js) / [orders.css](../../web/assets/m3/orders.css) | 本人列表与详情；安全文本、保留正文换行、北京时间、空/加载/失败状态。报修人待验收时显示星级选择与验收/驳回按钮；结果不明不自动重发。刷新鉴权失败时清除上次正文 |
 | [dispatch.html](../../web/templates/m3/dispatch.html) / [dispatch.js](../../web/assets/m3/dispatch.js) / [dispatch.css](../../web/assets/m3/dispatch.css) / [time.js](../../web/assets/m3/time.js) | 管理队列、状态筛选、带 label 的派单表单；time.js 从原查询页提取，查询与派单共用北京时间转换，没有新增依赖 |
 | [assigned.html](../../web/templates/m3/assigned.html) / [assigned.js](../../web/assets/m3/assigned.js) | 本人受理列表、筛选、开始与提交完工按钮；复用 orders.css/time.js，四张既有 M3 页面新增入口。无浏览器身份开关 |
 | [tests/m3/conftest.py](../../tests/m3/conftest.py) | 临时迁移组装及真实共享数据夹具；从正式 V1–V4 复制到 pytest 临时目录，旧库 fixture 只应用正式 V1 |
@@ -108,8 +111,8 @@ git diff origin/main...origin/m3/local-005-report-create
 - GET `/m3/rooms`：需要有效身份和数据库中的 `repair:report`，返回 `{"items":[{"id":10,"name":"测试教室","is_active":1},{"id":20,"name":"测试停借教室","is_active":0}]}`（此处为虚构示例，实际列表查询真实 room）。
 - POST `/m3/work-orders`：只接受 `{"room_id":10,"fault_type":"ELECTRICAL","description":"第一排灯管闪烁"}`。成功提交后返回 **201**，例如 `{"id":1,"status":"REPORTED","created_at":"2026-11-18T09:00:00Z"}`；不提供幂等承诺。
 - GET `/m3/work-orders`：ACTIVE + `repair:read_own`；SQL 固定过滤当前 reporter_id，管理员同样只看本人。按 `created_at DESC, id DESC` 排序，不分页；拒绝所有查询参数，包括 reporter_id。例如 `{"items":[{"id":1,"room_id":10,"room_name":"测试教室","fault_type":"ELECTRICAL","status":"REPORTED","created_at":"2026-11-18T09:00:00Z"}],"total":1}`；无记录为 `{"items":[],"total":0}`。
-- GET `/m3/work-orders/{order_id}`：先 ACTIVE，再检查下表权限，然后才查询对象；只返回 `id, reporter_id, room_id, room_name, fault_type, description, status, assigned_to, assigned_by, assigned_at, started_at, completed_at, accepted_at, rating, created_at, updated_at`。未进入对应状态的字段为 null，不输出密码、会话或整行用户信息。ASCII 十进制正整数允许前导零；非法值 422，超出 SQLite INTEGER 范围视为不存在，不发生转换溢出。
-- GET `/m3/my-orders`、`/m3/orders/{order_id}`：公开页面外壳，不嵌入私有工单，数据由上述受控 API 加载。分类/状态为中文，所有详情及列表时间固定转换为北京时间；正文 textContent + pre-wrap。报修页提供“我的工单”，仅在 201 明确返回 ID 后显示本次详情链接。结果不明时可手动核对列表，不自动重发或认领最新工单。
+- GET `/m3/work-orders/{order_id}`：先 ACTIVE，再检查下表权限，然后才查询对象；只返回 `id, reporter_id, room_id, room_name, fault_type, description, status, assigned_to, assigned_by, assigned_at, started_at, completed_at, accepted_at, rating, created_at, updated_at, can_accept, can_reject`。未进入对应状态的字段为 null，不输出密码、会话或整行用户信息。`can_accept`/`can_reject` 仅在当前用户是报修人、工单为 PENDING_ACCEPTANCE 且仍有 `repair:report` 时为 true。ASCII 十进制正整数允许前导零；非法值 422，超出 SQLite INTEGER 范围视为不存在，不发生转换溢出。
+- GET `/m3/my-orders`、`/m3/orders/{order_id}`：公开页面外壳，不嵌入私有工单，数据由上述受控 API 加载。分类/状态为中文，所有详情及列表时间固定转换为北京时间；正文 textContent + pre-wrap。报修页提供“我的工单”，仅在 201 明确返回 ID 后显示本次详情链接。详情页按 `can_accept`/`can_reject` 显示验收控件，成功后就地重载；结果不明时可手动核对列表，不自动重发或认领最新工单。
 
 详情读取规则（模块暂定，公共契约仍待整合人员确认）：
 
@@ -127,14 +130,14 @@ git diff origin/main...origin/m3/local-005-report-create
 - GET `/m3/work-orders/dispatch?status=REPORTED`：ACTIVE + repair:assign，默认 REPORTED，只允许 REPORTED/ASSIGNED/IN_REPAIR。静态路由注册在动态 ID 之前；SQL 按 created_at DESC、id DESC，返回 `{"items":[],"total":0}` 或真实队列。每项白名单为 `id, room_id, room_name, fault_type, status, created_at, assigned_to, assigned_at, detail_url`，不含完整用户记录。原本人列表保持本人范围。
 - GET `/m3/repairers`：同样要求 ACTIVE + repair:assign。例如 `{"items":[{"id":4,"display_name":"虚构维修员"}]}`；实际读取共享表。候选必须 ACTIVE、拥有 repairer 角色且具有 repair:start；角色与权限为独立 EXISTS 条件，start 可来自该用户其他合法角色。按 display_name、id 排序且去重，候选和提交复用 `repository.eligible_repairers`。
 - POST `/m3/work-orders/{order_id}/assign`：只接收 `{"assigned_to":4}`，严格正整数，拒绝 bool/小数/数字字符串、缺失值和额外字段。操作者只要求 ACTIVE + repair:assign，不要求 report/read_own/start，不按 admin 名称自动放行。
-- 成功 **200** 返回与详情相同的 16 个白名单字段，例如 `{"id":1,"reporter_id":1,"room_id":10,"room_name":"虚构教室","fault_type":"OTHER","description":"灯管闪烁","status":"ASSIGNED","assigned_to":4,"assigned_by":3,"assigned_at":"2026-11-18T15:00:00Z","started_at":null,"completed_at":null,"accepted_at":null,"rating":null,"created_at":"2026-11-18T14:00:00Z","updated_at":"2026-11-18T15:00:00Z"}`。示例不代表真实用户/实际操作。
+- 成功 **200** 返回与详情相同的 18 个白名单字段，例如 `{"id":1,"reporter_id":1,"room_id":10,"room_name":"虚构教室","fault_type":"OTHER","description":"灯管闪烁","status":"ASSIGNED","assigned_to":4,"assigned_by":3,"assigned_at":"2026-11-18T15:00:00Z","started_at":null,"completed_at":null,"accepted_at":null,"rating":null,"created_at":"2026-11-18T14:00:00Z","updated_at":"2026-11-18T15:00:00Z","can_accept":false,"can_reject":false}`。派单响应不含报修人验收授权场景，两个布尔值均为 false。示例不代表真实用户/实际操作。
 - 同一连接 `BEGIN IMMEDIATE` 内先复核操作者 ACTIVE/assign，再查工单存在性和 REPORTED 状态，再复核目标资格，执行 `WHERE id=? AND status='REPORTED'` 的 UPDATE，要求 rowcount=1，并读取更新结果。成功提交后才返回。assigned_by 使用真实服务端身份，assigned_at/updated_at 取同一个服务端 UTC 值；started_at 保持 NULL，其余原字段不变。
 - 未知工单 404；已派单/维修中/重复请求或条件更新未命中 409 conflict；非法目标 422 invalid_repairer。超大路径 ID 按不存在处理，超大目标按非法资格处理，不绑定溢出。更新及提交错误回滚全部字段，真实锁超时 503 database_busy，未知错误 500；不把未知 SQL 故障伪装为输入错误。队列/候选只读 BEGIN，不取写锁，不写共享表。
 - GET `/m3/dispatch` 为公开页面壳，现有 M3 导航提供入口。队列/候选加载后仍由服务端重新授权；提交中禁用重复操作，成功/409 刷新队列，422 刷新候选；网络结果不明仅链接原工单详情核对，同一页面不会自动重发或再次提交。重新加载鉴权失败清除旧队列、候选和详情入口；没有浏览器测试身份开关。
 
 M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与公共迁移联调必须另行验收。状态规则已通过 PR #29 接入 `service.assign_order` 和 `service.start_repair`，仍须保留事务内复核、条件 UPDATE 和 rowcount 检查。
 
-### 本人受理、开始维修与提交完工（008、LOCAL-022）
+### 本人受理、开始维修、提交完工与报修人验收（008、LOCAL-022、LOCAL-023）
 
 - GET `/m3/work-orders/assigned`：ACTIVE + repair:read_assigned，同一只读连接/BEGIN 中授权并查询，SQL 固定 assigned_to=当前用户，管理员同样仅本人。默认全部，可选 `?status=ASSIGNED`、`IN_REPAIR` 或 `PENDING_ACCEPTANCE`；其他参数、空/非法状态或重复 status 均 422。按 created_at DESC、id DESC，无分页；静态路径先于动态 ID。
 - 返回 `{"items":[],"total":0}` 或真实列表。每项白名单为 `id, room_id, room_name, fault_type, status, created_at, assigned_at, started_at, completed_at, updated_at, can_start, can_complete`。示例：`{"items":[{"id":1,"room_id":10,"room_name":"虚构教室","fault_type":"OTHER","status":"IN_REPAIR","created_at":"2026-11-18T15:00:00Z","assigned_at":"2026-11-18T15:00:00Z","started_at":"2026-11-18T16:00:00Z","completed_at":null,"updated_at":"2026-11-18T16:00:00Z","can_start":false,"can_complete":true}],"total":1}`。can_start 仅代表读取时具有 start 且状态为 ASSIGNED；can_complete 仅代表读取时具有 start 且状态为 IN_REPAIR；列表不要求 start。
@@ -143,17 +146,19 @@ M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与�
 - 只改 status=IN_REPAIR、started_at、updated_at；两时间为同一个服务端 UTC 秒值，允许与派单/创建时间相同。派单字段、created_at 和正文保持原样。成功提交后 **200** 最小摘要，例如 `{"id":1,"status":"IN_REPAIR","started_at":"2026-11-18T15:00:00Z","updated_at":"2026-11-18T15:00:00Z"}`；没有读取权限的用户不会因此获得完整详情。超大 ID 404；未知异常 500、真实锁超时 503，更新/提交失败全部回滚。
 - POST `/m3/work-orders/{order_id}/complete`：同样必须显式发送 `{}`。**完工只要求 ACTIVE + repair:start + assigned_to 为本人，不复用 repairer 角色检查**。同一 BEGIN IMMEDIATE 内验证用户/权限（401/403）、解析 ID（404）、本人受理（403）、IN_REPAIR 状态（409），执行 `WHERE id=? AND status='IN_REPAIR' AND assigned_to=?` 更新并要求 rowcount=1。只改 status=PENDING_ACCEPTANCE、completed_at、updated_at，两时间为同一服务端 UTC 秒值；派单与开始字段保留。成功 **200** 最小摘要 `{"id":1,"status":"PENDING_ACCEPTANCE","completed_at":"...","updated_at":"..."}`；重复提交 409 且不覆盖首次完工时间。
 - GET `/m3/assigned` 是公开壳，数据与写操作均鉴权；页面显示只读记录、筛选、详情链接、北京时间，仅 can_start 的 ASSIGNED 显示开始按钮，仅 can_complete 的 IN_REPAIR 显示完工按钮。提交中禁止重复；成功更新当前列表的状态/时间，筛选不再匹配时移出；409 重新查询，鉴权失败清除私有内容和操作入口。结果不明不自动重发，即使手动查询仍不会重发同一条结果不明的请求，提示核对当前状态。
-- 状态规则已接入派单、开始维修与提交完工；事务内重查、对象授权、条件 UPDATE 与 rowcount 仍不可移除。正式工单 schema 由 V2 与 V4 提供，报修权限映射由 LOCAL-021 的 V3 初始化。
+- POST `/m3/work-orders/{order_id}/accept`：JSON 对象，可选 `rating`（严格 1–5 整数，省略或 null 表示不评价），拒绝 bool/小数/数字字符串和额外字段。要求 ACTIVE + `repair:report` + 当前用户为 `reporter_id`；同一 BEGIN IMMEDIATE 内先授权（401/403）、解析 ID（404）、确认是报修人（403）、PENDING_ACCEPTANCE 状态（409），再执行 `WHERE id=? AND status='PENDING_ACCEPTANCE' AND reporter_id=?` 更新并要求 rowcount=1。成功 **200** 返回 `{"id","status":"DONE","completed_at","accepted_at","rating","updated_at"}`，`accepted_at` 与 `updated_at` 为同一 UTC 秒值，保留完工和派单字段。
+- POST `/m3/work-orders/{order_id}/reject`：必须显式发送 `{}`，不接受任何字段。授权、对象和状态检查与验收相同，目标状态为 `IN_REPAIR`；更新时同时清空 `completed_at`/`accepted_at`/`rating`，保留 `started_at` 与派单字段。成功 **200** 返回 `{"id","status":"IN_REPAIR","started_at","completed_at":null,"accepted_at":null,"rating":null,"updated_at"}`，维修人可再次提交完工。重复或条件未命中均为 409，行数据不变。
+- 状态规则已接入派单、开始维修、提交完工与验收/驳回；事务内重查、对象授权、条件 UPDATE 与 rowcount 仍不可移除。正式工单 schema 由 V2 与 V4 提供，报修权限映射由 LOCAL-021 的 V3 初始化。
 
 错误形状统一为 `{"error":"<code>","message":"<中文说明>"}`，仅作用于上述 M3 路由：
 
 | 状态 | error / 场景 |
 |---|---|
 | 401 | `unauthenticated`：没有有效会话，或事务内发现用户不存在/已禁用 |
-| 403 | `forbidden`：缺少对应功能权限（report/read_own/read_assigned/assign/start）；开始或完工操作不是实际受理人。详情仍按独立权限矩阵 |
+| 403 | `forbidden`：缺少对应功能权限（report/read_own/read_assigned/assign/start）；开始或完工操作不是实际受理人，验收/驳回操作不是报修人。详情仍按独立权限矩阵 |
 | 404 | `not_found`：详情不可见/不存在、派单或开始目标不存在均用 `{"error":"not_found","message":"工单不存在或不可访问"}`。开始操作按本批明确规则对存在但非本人受理返回 403，不返回正文 |
 | 409 | `conflict`：派单非 REPORTED、开始非 ASSIGNED 或相应条件更新未命中，不覆盖首次派单/开始时间 |
-| 422 | `invalid_request`：类型/字段、状态筛选或路径 ID 错误；`unknown_room`：房间不存在；`invalid_repairer`：目标不满足派单资格。派单提示 assigned_to 格式，开始提示必须空 JSON 对象，不输出原始输入 |
+| 422 | `invalid_request`：类型/字段、状态筛选或路径 ID 错误；`unknown_room`：房间不存在；`invalid_repairer`：目标不满足派单资格。派单提示 assigned_to 格式，开始/完工/驳回提示必须空 JSON 对象，验收提示 rating 为 1–5 整数或仅允许 rating，不输出原始输入 |
 | 503 | `auth_unavailable`：指定 G2 认证模块未安装；`storage_unavailable` / `schema_unavailable`：本模块明确检查到库/必需表未准备；`database_busy`：真实锁竞争；`dependency_unavailable`：G2 明确返回 503 |
 | 500 | `internal_error`：未知数据库/代码故障，不向客户端泄漏 SQL、库路径或堆栈 |
 
@@ -181,7 +186,7 @@ M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与�
 - 描述保存 strip 后的 1–1000 个 Unicode 码点，中文/非 BMP 字符按字符而非 UTF-8 字节计数；保留正文内部空白，不截断、不做额外 Unicode 合并。SQL 显式列出与 Python 3.10 strip 一致的空白字符，直接写入未规范化文本也拒绝。升级 Python 时须复核该集合。
 - **当前创建与存储边界：拒绝描述中的 U+0000（NUL）**。SQLite length(TEXT) 在它之前停止计数，会与 Python len 产生偏差，因此 SQL 用 instr 排除；这会拒绝含 NUL 的输入。独立 `report_validation` 函数仍可接受该字符串，限制由模型和存储层执行。
 - 005 进一步拒绝 JSON 中不能编码为 UTF-8 的孤立代理码点，返回 422 而非把编码错误带入数据库。前端同样按 Python 空白集合规范化并用 `Array.from` 计码点，未设置按 UTF-16 计数的 maxlength，也不截断正文。结果不明不自动重发 POST，并阻止再次提交，提示先核实已有工单。
-- V4 状态字段组合：REPORTED 的派单/开始/完工/验收/评价列全 NULL；ASSIGNED 需派单三项、其余 NULL；IN_REPAIR 再加 started_at；PENDING_ACCEPTANCE 再加 completed_at；DONE 需 accepted_at，rating 可为 NULL 或 1–5 整数。status 自身 NOT NULL 且限五值。数据库约束只保证字段组合；007/008/LOCAL-022 已实现派单/开始/完工的事务内重查和条件更新。后续复用 `state_rules` 不能替代事务与操作者授权。
+- V4 状态字段组合：REPORTED 的派单/开始/完工/验收/评价列全 NULL；ASSIGNED 需派单三项、其余 NULL；IN_REPAIR 再加 started_at；PENDING_ACCEPTANCE 再加 completed_at；DONE 需 accepted_at，rating 可为 NULL 或 1–5 整数。status 自身 NOT NULL 且限五值。数据库约束只保证字段组合；007/008/LOCAL-022/LOCAL-023 已实现派单/开始/完工/验收/驳回的事务内重查和条件更新。后续复用 `state_rules` 不能替代事务与操作者授权。
 - created_at/updated_at 由 repository 生成 UTC `YYYY-MM-DDTHH:MM:SSZ`，初始相同。数据库外键不代替真实认证、ACTIVE/角色检查、对象授权或后续并发更新检查。
 
 沿用五权限提案，初始化及最终授权由整合人员与 G2 处理：
@@ -191,8 +196,9 @@ M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与�
 | repair:report、repair:read_own | student、teacher、org_leader、approver、repairer、admin；本人报修/本人查询 |
 | repair:assign | admin；管理派单 |
 | repair:read_assigned、repair:start | repairer；仅本人受理工单，开始时须 ASSIGNED，提交完工时须 IN_REPAIR 且为实际受理人 |
+| repair:report（复用） | 六个固定角色；仅报修人对本人 PENDING_ACCEPTANCE 工单验收或驳回，不新增权限 code |
 
-派单目标资格暂定为 ACTIVE + repairer + repair:start，普通 admin 不自动成为合法受理人。开始与完工操作仅要求 ACTIVE + start + 实际受理人，不额外复核 repairer 角色或要求 read_assigned；仅读取者也不必有 start。006 详情和本人列表的原权限/范围保持独立。
+派单目标资格暂定为 ACTIVE + repairer + repair:start，普通 admin 不自动成为合法受理人。开始与完工操作仅要求 ACTIVE + start + 实际受理人，不额外复核 repairer 角色或要求 read_assigned；仅读取者也不必有 start。验收与驳回要求 ACTIVE + report + 报修人，管理员即使具备 report 也不能代替。006 详情和本人列表的原权限/范围保持独立。
 
 ## 正式接入步骤与责任
 
@@ -216,7 +222,7 @@ M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与�
 |---|---|
 | M3-R01 | 房间文字创建、持久化及本人列表/详情对应 004/005/006，实际新 PR 与接收状态见前表；公共集成验收通过后再填该层结果。座位仍未实现，不能整项完成 |
 | M3-R02 | 007 提供手动派单模块，历史测试见该批 spec，本次 CI 见整合 PR；真实登录、候选资格与并发/重复拒绝的公共整合验收仍需单独记录 |
-| M3-R03（首阶段） | 008 提供 ASSIGNED → IN_REPAIR，LOCAL-022 提供 IN_REPAIR → PENDING_ACCEPTANCE 及模块流程；报修人验收/退回、完成等仍延期，不标记全部状态流转完成 |
+| M3-R03 / M3-R05 | 008 提供 ASSIGNED → IN_REPAIR，LOCAL-022 提供 IN_REPAIR → PENDING_ACCEPTANCE，LOCAL-023 提供 PENDING_ACCEPTANCE → DONE/IN_REPAIR 及 1–5 星评价；模块与本地测试完成，真实账号流程和人工验收仍未执行，不标记整条业务链完成 |
 | D-R01 / D-R02 / D-R03 / D-R04 | 分别由认证、权限、空间/迁移及公共页面负责人记录真实接入、初始化和页面验收。M3 只提供依赖及本模块证据，不据此宣称公共层整体完成 |
 | 行为与故意破坏实验、schema 演进演示 | 引用 [006 spec](../specs/M3-LOCAL-006-order-queries.md) 的隔离破坏→失败→恢复记录；正式空库重放与 V1 升级行为证据见 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md)，课程演示与人工验收仍待完成 |
 | M3-R04/R05/R06 及 R01 座位、R03 后续状态 | 保留延期范围和原因；本轮没有超时、评价、M1 联动或座位实现 |
@@ -282,7 +288,7 @@ $env:CAMPUS_DATABASE_PATH = $m3CheckDb
 | 待执行：锁与失败回滚 | 运行下方模块故障回归：独立连接持有锁，测试触发器/延迟外键制造 UPDATE/COMMIT 失败 | 锁 503 database_busy，未知故障 500；包括 updated_at、started_at 的全行及辅助写入均回滚，无 SQL/路径泄漏。故障装置仅在临时测试库 |
 | 待执行：真实浏览器 | 逐页操作加载、空/成功/失败和筛选；输入 HTML 字面量、中文、emoji、换行；核对时间与 API UTC+8，触发 401/403、409、422 | HTML 不执行，换行保留、字数按码点；列表/详情/派单/受理显示北京时间，创建回执 UTC 与详情代表同一时刻。错误可读，刷新鉴权失败清除私有工单/操作入口，提交中防重复 |
 | 待执行：结果不明 | 专用浏览器让 POST 发出后丢失响应或断网，观察 Network 请求数，再按提示手动查询 | 不自动重发、不先宣称成功/失败；创建不认领最新工单，派单/开始核对原工单。保留无凭据操作记录，Node/HTTP 不能替代本项 |
-| 待执行：真实账号流程 | R1 登录报修 → A 派给 T1 → T1 开始并提交完工 → R1 查详情；R2/T2 验证隔离 | 同一工单 REPORTED→ASSIGNED→IN_REPAIR→PENDING_ACCEPTANCE，身份与持久化一致，秒级时间允许相等；记录实际整合 SHA、库版本、CI、验收人/时间及未通过项，不预填通过 |
+| 待执行：真实账号流程 | R1 登录报修 → A 派给 T1 → T1 开始并提交完工 → R1 验收（可带星级）或驳回 → 维修人按结果再次完工/结束；R2/T2 验证隔离 | 同一工单 REPORTED→ASSIGNED→IN_REPAIR→PENDING_ACCEPTANCE→DONE，或驳回回到 IN_REPAIR 后可再次完工；身份、评价与持久化一致，秒级时间允许相等；记录实际整合 SHA、库版本、CI、验收人/时间及未通过项，不预填通过 |
 
 故障回归及模块流程命令（仍是模块自动测试，真实账号流程单独执行）：
 
@@ -291,4 +297,4 @@ $env:CAMPUS_DATABASE_PATH = $m3CheckDb
 .\.venv\Scripts\python.exe -m pytest tests/m3/test_start_repair.py -k module_flow -q
 ```
 
-最后运行本节开头的全套 M3、scripts/ci.py 和四个 Node 页面测试，记录整合分支实际数量及对应 SHA，不照搬 008 数量。报修人验收、完成、退回、评价、超时、座位及 M1 联动继续保留后续范围。
+最后运行本节开头的全套 M3、scripts/ci.py 和四个 Node 页面测试，记录整合分支实际数量及对应 SHA，不照搬 008 数量。超时升级、座位报修及 M1 联动继续保留后续范围。

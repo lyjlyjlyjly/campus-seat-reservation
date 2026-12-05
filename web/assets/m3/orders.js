@@ -9,7 +9,7 @@
   function mountOrders(doc, fetcher) {
     const page = doc.getElementById("orders-page"), content = doc.getElementById("orders-content");
     const message = doc.getElementById("orders-message"), reload = doc.getElementById("reload-orders"), login = doc.getElementById("orders-login");
-    let loading = false;
+    let loading = false, acting = false, uncertain = false;
     const element = (tag, text) => { const node = doc.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
     const say = (text, kind = "info") => { message.textContent = text; message.dataset.kind = kind; };
     function renderList(data) {
@@ -28,10 +28,10 @@
         list.append(row);
       }
       content.append(list);
-      say(`已加载 ${data.total} 条本人工单。`, "success");
     }
     function renderDetail(item) {
-      if (!validSummary(item) || typeof item.description !== "string") throw new Error("Invalid detail response");
+      if (!validSummary(item) || typeof item.description !== "string"
+        || typeof item.can_accept !== "boolean" || typeof item.can_reject !== "boolean") throw new Error("Invalid detail response");
       const details = element("dl");
       function field(name, value, className = "") {
         const entry = element("dd", value);
@@ -54,16 +54,50 @@
       field("验收时间", item.accepted_at == null ? "尚未验收" : beijingTime(item.accepted_at));
       field("评价", item.rating == null ? "暂无评价" : `${item.rating} 星`);
       content.append(details);
-      say("工单详情已加载。", "success");
+      if (item.can_accept || item.can_reject) {
+        const actions = element("section");
+        actions.className = "order-actions";
+        actions.append(element("h2", "验收处理"));
+        let rating = null;
+        if (item.can_accept) {
+          rating = element("select");
+          rating.id = "accept-rating";
+          const none = element("option", "暂不评价");
+          none.value = "";
+          rating.append(none);
+          for (let stars = 1; stars <= 5; stars++) {
+            const option = element("option", `${stars} 星`);
+            option.value = String(stars);
+            rating.append(option);
+          }
+          rating.value = "5";
+          actions.append(rating);
+          const acceptButton = element("button", "验收通过");
+          acceptButton.type = "button";
+          acceptButton.addEventListener("click", () => act("accept", rating));
+          actions.append(acceptButton);
+        }
+        if (item.can_reject) {
+          const rejectButton = element("button", "驳回返修");
+          rejectButton.type = "button";
+          rejectButton.addEventListener("click", () => act("reject"));
+          actions.append(rejectButton);
+        }
+        content.append(actions);
+      }
     }
-    async function load() {
-      if (loading) return;
+    function unknown() {
+      uncertain = true;
+      say("验收结果不明，可能已提交。请手动重新加载核实；本页不会重复发送。", "error");
+    }
+    async function load(keepMessage = false) {
+      if (loading) return false;
       loading = true;
       reload.disabled = true;
       page.setAttribute("aria-busy", "true");
       login.hidden = true;
       content.replaceChildren(); // 重新授权失败时不保留上一次的工单正文。
-      say("正在加载工单…");
+      if (!keepMessage) say("正在加载工单…");
       try {
         const url = page.dataset.mode === "detail" ? `/m3/work-orders/${encodeURIComponent(page.dataset.orderId)}` : "/m3/work-orders";
         const response = await fetcher(url, { credentials: "same-origin", cache: "no-store" });
@@ -72,19 +106,72 @@
           say(typeof data.message === "string" ? data.message : "工单读取失败，请稍后重试。", "error");
           login.hidden = !(response.status === 401 && page.dataset.loginAvailable === "true");
           if (response.status === 401 && login.hidden) say(`${message.textContent}。登录入口尚未接入。`, "error");
-          return;
+          return false;
         }
-        if (page.dataset.mode === "detail") renderDetail(data); else renderList(data);
+        uncertain = false;
+        if (page.dataset.mode === "detail") {
+          renderDetail(data);
+          if (!keepMessage) say("工单详情已加载。", "success");
+        } else {
+          renderList(data);
+          if (!keepMessage) say(data.total === 0 ? "暂无本人的报修工单。" : `已加载 ${data.total} 条本人工单。`, data.total === 0 ? "empty" : "success");
+        }
+        return true;
       } catch (_) {
         content.replaceChildren();
         say("无法读取工单，请检查网络或稍后手动重新加载。", "error");
+        return false;
       } finally {
         loading = false;
         reload.disabled = false;
         page.setAttribute("aria-busy", "false");
       }
     }
-    reload.addEventListener("click", load);
+    async function act(action, ratingSelect) {
+      if (loading || acting || uncertain) return;
+      const rating = action === "accept" && ratingSelect && ratingSelect.value !== "" ? Number(ratingSelect.value) : null;
+      const body = rating === null ? {} : { rating };
+      acting = true;
+      reload.disabled = true;
+      page.setAttribute("aria-busy", "true");
+      say(action === "accept" ? "正在提交验收…" : "正在提交驳回…");
+      try {
+        const response = await fetcher(`/m3/work-orders/${encodeURIComponent(page.dataset.orderId)}/${action}`, {
+          method: "POST", credentials: "same-origin", cache: "no-store",
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+        });
+        const data = await response.json();
+        const id = Number(page.dataset.orderId);
+        const accepted = action === "accept" && response.status === 200 && data?.id === id
+          && data.status === "DONE" && typeof data.accepted_at === "string"
+          && data.accepted_at === data.updated_at && data.rating === rating;
+        const rejected = action === "reject" && response.status === 200 && data?.id === id
+          && data.status === "IN_REPAIR" && data.completed_at === null
+          && data.accepted_at === null && data.rating === null && typeof data.updated_at === "string";
+        if (accepted || rejected) {
+          const refreshed = await load(true);
+          say(refreshed
+            ? (action === "accept" ? "验收已通过，工单已完成。" : "已驳回返修，工单回到维修中。")
+            : "操作可能已提交，但重新加载失败，请手动刷新核实。", refreshed ? "success" : "error");
+        } else if (!response.ok && response.status < 500 && typeof data?.error === "string" && typeof data.message === "string") {
+          say(data.message, "error");
+          login.hidden = !(response.status === 401 && page.dataset.loginAvailable === "true");
+          if (response.status === 401 && login.hidden) say(`${message.textContent}。登录入口尚未接入。`, "error");
+          if (response.status === 409 || response.status === 404) await load(true);
+        } else if (response.status === 503 && ["database_busy", "auth_unavailable", "schema_unavailable", "storage_unavailable", "dependency_unavailable"].includes(data?.error)) {
+          say(typeof data.message === "string" ? data.message : "服务暂不可用，请稍后重试。", "error");
+        } else {
+          unknown();
+        }
+      } catch (_) {
+        unknown();
+      } finally {
+        acting = false;
+        reload.disabled = false;
+        page.setAttribute("aria-busy", "false");
+      }
+    }
+    reload.addEventListener("click", () => load());
     return { ready: load() };
   }
   if (typeof module !== "undefined" && module.exports) module.exports = { beijingTime, mountOrders };

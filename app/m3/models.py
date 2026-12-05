@@ -15,6 +15,18 @@ class RepairStart(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
 
+class RepairReject(BaseModel):
+    """必填空 JSON 对象；没有客户端可以指定的状态或身份字段。"""
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class AcceptanceCreate(BaseModel):
+    """验收通过；可选 1–5 星评价，不接受身份、状态或时间字段。"""
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    rating: int | None = Field(default=None, ge=1, le=5)
+
+
 class AssignmentCreate(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 

@@ -135,6 +135,14 @@ def find_start_target(connection: sqlite3.Connection, order_id: int) -> dict | N
     return dict(row) if row is not None else None
 
 
+def find_reporter_target(connection: sqlite3.Connection, order_id: int) -> dict | None:
+    """只供已通过动作授权的报修人做对象/状态判断，不授予正文读取权。"""
+    row = connection.execute(
+        "SELECT id, status, reporter_id FROM repair_order WHERE id = ?", (order_id,),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
 def start_assigned_order(connection: sqlite3.Connection, order_id: int, user_id: int) -> int:
     """由调用者管理事务；本人、ASSIGNED 条件防止重复覆盖首次开始时间。"""
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -152,6 +160,29 @@ def complete_in_repair_order(connection: sqlite3.Connection, order_id: int, user
         """UPDATE repair_order SET status='PENDING_ACCEPTANCE', completed_at=?, updated_at=?
            WHERE id=? AND status='IN_REPAIR' AND assigned_to=?""",
         (timestamp, timestamp, order_id, user_id),
+    ).rowcount
+
+
+def accept_pending_order(
+    connection: sqlite3.Connection, order_id: int, reporter_id: int, rating: int | None,
+) -> int:
+    """由调用者管理事务；报修人、PENDING_ACCEPTANCE 条件防止越权或重复验收。"""
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return connection.execute(
+        """UPDATE repair_order SET status='DONE', accepted_at=?, rating=?, updated_at=?
+           WHERE id=? AND status='PENDING_ACCEPTANCE' AND reporter_id=?""",
+        (timestamp, rating, timestamp, order_id, reporter_id),
+    ).rowcount
+
+
+def reject_pending_order(connection: sqlite3.Connection, order_id: int, reporter_id: int) -> int:
+    """驳回退回维修中；清除完工与验收字段，保留派单和开始维修时间。"""
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return connection.execute(
+        """UPDATE repair_order SET status='IN_REPAIR', completed_at=NULL,
+                  accepted_at=NULL, rating=NULL, updated_at=?
+           WHERE id=? AND status='PENDING_ACCEPTANCE' AND reporter_id=?""",
+        (timestamp, order_id, reporter_id),
     ).rowcount
 
 

@@ -5,13 +5,15 @@ import sqlite3
 
 from app.common.db import connect_database
 from app.m3.errors import ReportError
-from app.m3.models import AssignmentCreate, ORDER_STATES, ReportCreate, parse_order_id
+from app.m3.models import (
+    AcceptanceCreate, AssignmentCreate, ORDER_STATES, ReportCreate, parse_order_id,
+)
 from app.m3.state_rules import InvalidStateTransition, validate_transition
 from app.m3.repository import (
-    assign_reported_order, complete_in_repair_order, eligible_repairers,
-    find_visible_order, insert_repair_order, list_dispatch_orders,
-    list_owned_orders, list_assigned_orders, find_start_target,
-    reassign_assigned_order, start_assigned_order,
+    accept_pending_order, assign_reported_order, complete_in_repair_order,
+    eligible_repairers, find_reporter_target, find_visible_order, insert_repair_order,
+    list_dispatch_orders, list_owned_orders, list_assigned_orders, find_start_target,
+    reassign_assigned_order, reject_pending_order, start_assigned_order,
 )
 
 
@@ -133,6 +135,14 @@ def read_order(database_path: Path, user_id: int, raw_order_id: str) -> dict:
         )
         if item is None:
             raise ReportError(404, "not_found", "工单不存在或不可访问")
+        # 验收/驳回是报修人动作；权限来自 repair:report，动作前仍会重新核实。
+        can_act = (
+            item["status"] == "PENDING_ACCEPTANCE"
+            and item["reporter_id"] == user_id
+            and "repair:report" in permissions
+        )
+        item["can_accept"] = can_act
+        item["can_reject"] = can_act
         return item
 
 
@@ -212,6 +222,64 @@ def complete_repair(database_path: Path, user_id: int, raw_order_id: str) -> dic
         ).fetchone()
         if summary is None:
             raise RuntimeError("提交完工后无法读取状态")
+        result = dict(summary)
+    return result  # 必须完成 COMMIT；不经详情接口，不隐式授予正文读取权。
+
+
+def accept_repair(
+    database_path: Path, user_id: int, raw_order_id: str, payload: AcceptanceCreate,
+) -> dict:
+    _database_ready(database_path)
+    with connect_database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _schema_ready(connection)
+        _require_reporter(connection, user_id)
+        order_id = parse_order_id(raw_order_id)
+        item = None if order_id is None else find_reporter_target(connection, order_id)
+        if item is None:
+            raise ReportError(404, "not_found", "工单不存在或不可访问")
+        if item["reporter_id"] != user_id:
+            raise ReportError(403, "forbidden", "只有报修人可以验收该工单")
+        _require_transition(
+            item["status"], "DONE",
+            "工单状态已变化，仅待验收工单可以验收，请重新查询",
+        )
+        if accept_pending_order(connection, order_id, user_id, payload.rating) != 1:
+            raise ReportError(409, "conflict", "工单状态已变化，本次未验收，请重新查询")
+        summary = connection.execute(
+            """SELECT id, status, completed_at, accepted_at, rating, updated_at
+               FROM repair_order WHERE id = ?""", (order_id,),
+        ).fetchone()
+        if summary is None:
+            raise RuntimeError("验收后无法读取状态")
+        result = dict(summary)
+    return result  # 必须完成 COMMIT；不经详情接口，不隐式授予正文读取权。
+
+
+def reject_repair(database_path: Path, user_id: int, raw_order_id: str) -> dict:
+    _database_ready(database_path)
+    with connect_database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _schema_ready(connection)
+        _require_reporter(connection, user_id)
+        order_id = parse_order_id(raw_order_id)
+        item = None if order_id is None else find_reporter_target(connection, order_id)
+        if item is None:
+            raise ReportError(404, "not_found", "工单不存在或不可访问")
+        if item["reporter_id"] != user_id:
+            raise ReportError(403, "forbidden", "只有报修人可以驳回该工单")
+        _require_transition(
+            item["status"], "IN_REPAIR",
+            "工单状态已变化，仅待验收工单可以驳回返修，请重新查询",
+        )
+        if reject_pending_order(connection, order_id, user_id) != 1:
+            raise ReportError(409, "conflict", "工单状态已变化，本次未驳回，请重新查询")
+        summary = connection.execute(
+            """SELECT id, status, started_at, completed_at, accepted_at, rating, updated_at
+               FROM repair_order WHERE id = ?""", (order_id,),
+        ).fetchone()
+        if summary is None:
+            raise RuntimeError("驳回后无法读取状态")
         result = dict(summary)
     return result  # 必须完成 COMMIT；不经详情接口，不隐式授予正文读取权。
 

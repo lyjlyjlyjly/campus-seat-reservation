@@ -218,11 +218,12 @@ def test_m3_r01_detail_response_whitelist_and_leading_zero(query_client, query_d
     response = query_client.get(f"/m3/work-orders/000{query_data['old']}")
     assert response.status_code == 200
     data = response.json()
-    assert set(data) == {"id", "reporter_id", "room_id", "room_name", "fault_type", "description", "status", "assigned_to", "assigned_by", "assigned_at", "started_at", "completed_at", "accepted_at", "rating", "created_at", "updated_at"}
+    assert set(data) == {"id", "reporter_id", "room_id", "room_name", "fault_type", "description", "status", "assigned_to", "assigned_by", "assigned_at", "started_at", "completed_at", "accepted_at", "rating", "created_at", "updated_at", "can_accept", "can_reject"}
     assert data["description"] == "<script>alert(1)</script>\n第二行  保留"
     assert data["room_name"] == "<img src=x onerror=alert(1)>"
     assert data["assigned_at"] is None and data["started_at"] is None
     assert data["completed_at"] is None and data["accepted_at"] is None and data["rating"] is None
+    assert data["can_accept"] is False and data["can_reject"] is False
 
 
 def test_m3_r01_queries_leave_database_bytes_unchanged(query_client, database, query_data):

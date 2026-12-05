@@ -1,6 +1,6 @@
 # SQLite 迁移
 
-`V1__init.sql` 由 G2 先提交自己需要的表（账号、角色、权限、会话、房间最小字段、教室申请），仍由 G3 汇总三组字段后扩展。`V2__m3_repair_order.sql` 增加报修工单表，`V3__m3_repair_permissions.sql` 初始化五项 `repair:*` 权限与固定角色映射，`V4__m3_repair_completion.sql` 重建工单表以加入待验收/完成状态及完工、验收、评价列；完整迁移链执行后 `PRAGMA user_version` 为 `4`，演示数据由 `seed.sql` 提供。
+`V1__init.sql` 由 G2 先提交自己需要的表（账号、角色、权限、会话、房间最小字段、教室申请），仍由 G3 汇总三组字段后扩展。`V2__m3_repair_order.sql` 增加报修工单表，`V3__m3_repair_permissions.sql` 初始化五项 `repair:*` 权限与固定角色映射，`V4__m3_repair_completion.sql` 重建工单表以加入待验收/完成状态及完工、验收、评价列；LOCAL-023 已开放报修人验收与驳回，`DONE` 状态可达。完整迁移链执行后 `PRAGMA user_version` 为 `4`，演示数据由 `seed.sql` 提供。
 
 默认数据库在仓库内 `var/campus.sqlite3`。`CAMPUS_DATABASE_PATH` 为相对路径时以仓库根目录解析；命令行显式传入 `--database path` 时以当前工作目录解析。
 
