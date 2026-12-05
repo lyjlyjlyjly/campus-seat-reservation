@@ -32,7 +32,7 @@ AI 初始建议：方案 A。人的选择及授权依据：用户授权本轮实
 - `app/m2/applications.py`：实现带所有权和状态条件的事务性撤销。
 - `app/m2/router.py`：暴露撤销接口并映射统一 M2 错误响应。
 - `web/assets/m2.js`：为本人待审记录显示撤销操作并刷新列表。
-- `tests/m2/test_applications.py`：覆盖成功、时段释放、他人隔离、已终结状态和重复请求。
+- `tests/m2/test_applications.py`、`tests/m2/test_pages.py`：覆盖成功、时段释放、他人隔离、已终结状态、重复请求和 OpenAPI 状态说明。
 - `docs/requirements.md`：记录实现及 PR/验证证据。
 - 本规格：记录范围、验收和实际结果。
 
@@ -52,6 +52,6 @@ AI 初始建议：方案 A。人的选择及授权依据：用户授权本轮实
 
 ## 实际结果
 
-命令与输出摘要：`.venv\Scripts\python.exe -m pytest tests/m2 -q` → 25 passed；`node --check web/assets/m2.js` → 通过；`git diff --check` → 通过。提交后执行 `.venv\Scripts\python.exe scripts/ci.py` → 全部检查通过，655 passed。全仓 CI 中 Git 范围、Note、Python 编译均通过。测试报告含两条依赖包弃用警告，不影响结果。首次使用系统 Python 直接运行 pytest 时因 Windows 缺少 IANA 时区库而未启动测试；在未修改仓库依赖的本地虚拟环境补装 `tzdata` 后重跑通过。
+命令与输出摘要：`.venv\Scripts\python.exe -m pytest tests/m2 -q` → 25 passed；`node --check web/assets/m2.js` → 通过；`git diff --check` → 通过。提交后执行 `.venv\Scripts\python.exe scripts/ci.py` → 全部检查通过，655 passed。之后补充撤销接口 OpenAPI 说明，并在 `tests/m2/test_pages.py` 验证该公开契约。全仓 CI 中 Git 范围、Note、Python 编译均通过。测试报告含两条依赖包弃用警告，不影响结果。首次使用系统 Python 直接运行 pytest 时因 Windows 缺少 IANA 时区库而未启动测试；在未修改仓库依赖的本地虚拟环境补装 `tzdata` 后重跑通过。
 
-PR：[PR #41](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/41)。未运行项及原因：GitHub PR CI 正在等待/运行，人工浏览器验收待完成；人工验收人、日期、依据：待验收。
+PR：[PR #41](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/41)。GitHub CI 最新状态以 PR 检查页为准；人工浏览器验收待完成；人工验收人、日期、依据：待验收。
