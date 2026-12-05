@@ -1,15 +1,40 @@
+import re
 import sqlite3
+from shutil import copyfile
 
 import pytest
 
-from app.bootstrap import initialize_database
+from app.bootstrap import find_migrations, initialize_database
 from app.common.db import connect_database
 
 
-def test_m1_r03_candidate_migration_upgrades_v1_and_preserves_records(settings, booking_migrations):
+RESERVATION_TABLE = re.compile(
+    r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?reservation\s*\(",
+    re.IGNORECASE,
+)
+
+
+def test_m1_r03_migration_upgrades_pre_m1_schema_and_preserves_records(
+    settings, booking_migrations
+):
     database = settings.database_path
-    base_version = initialize_database(database)
-    assert base_version >= 1
+    migrations = find_migrations(booking_migrations)
+    reservation_version = next(
+        version
+        for version, path in migrations
+        if RESERVATION_TABLE.search(path.read_text(encoding="utf-8-sig"))
+    )
+    assert reservation_version > 1
+
+    # Recreate the schema immediately before M1's migration so this exercises
+    # the upgrade even when the formal M1 migration is already in main.
+    legacy_migrations = settings.database_path.parent / "legacy_migrations"
+    legacy_migrations.mkdir()
+    for version, path in migrations:
+        if version < reservation_version:
+            copyfile(path, legacy_migrations / path.name)
+    base_version = initialize_database(database, migrations_dir=legacy_migrations)
+    assert base_version == reservation_version - 1
     with connect_database(database) as db:
         db.execute(
             "INSERT INTO app_user (id, username, password_hash, display_name) "
@@ -17,7 +42,8 @@ def test_m1_r03_candidate_migration_upgrades_v1_and_preserves_records(settings, 
         )
         db.execute("INSERT INTO room (id, name, capacity) VALUES (21, '已有房间', 12)")
 
-    assert initialize_database(database, migrations_dir=booking_migrations) == base_version + 1
+    final_version = len(migrations)
+    assert initialize_database(database, migrations_dir=booking_migrations) == final_version
     start, end = "2035-01-01T01:00:00Z", "2035-01-01T02:00:00Z"
     with connect_database(database) as db:
         cursor = db.execute(
@@ -29,8 +55,9 @@ def test_m1_r03_candidate_migration_upgrades_v1_and_preserves_records(settings, 
             (cursor.lastrowid,),
         )
 
-    assert initialize_database(database, migrations_dir=booking_migrations) == base_version + 1
+    assert initialize_database(database, migrations_dir=booking_migrations) == final_version
     with connect_database(database, read_only=True) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == final_version
         assert db.execute("SELECT username FROM app_user WHERE id=81").fetchone()[0] == "existing"
         assert db.execute("SELECT name FROM room WHERE id=21").fetchone()[0] == "已有房间"
         rows = db.execute(
