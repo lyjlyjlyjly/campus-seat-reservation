@@ -1,0 +1,23 @@
+[Unit]
+Description=Campus seat M1 no-show reservation expiration worker
+After=local-fs.target
+
+[Service]
+Type=simple
+# Match the account and paths used by the FastAPI deployment.
+User=campus-seat-reservation
+Group=campus-seat-reservation
+WorkingDirectory=/opt/campus-seat-reservation
+Environment=CAMPUS_DATABASE_PATH=/var/lib/campus-seat-reservation/campus.sqlite3
+ExecStart=/opt/campus-seat-reservation/.venv/bin/python -m app.m1.attendance_cli watch --interval 30
+Restart=on-failure
+RestartSec=10s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Must cover the shared SQLite database and its WAL files.
+ReadWritePaths=/var/lib/campus-seat-reservation
+
+[Install]
+WantedBy=multi-user.target
