@@ -142,7 +142,12 @@ def get_application(
     return item
 
 
-@router.post("/applications/{application_id}/cancel", tags=["M2 教室借用"])
+@router.post(
+    "/applications/{application_id}/cancel",
+    tags=["M2 教室借用"],
+    summary="撤销本人待审批申请",
+    description="仅本人可撤销 PENDING_L1 或 PENDING_L2 状态的申请；已审批或已结束的申请不可撤销。",
+)
 def cancel_application(
     application_id: int,
     request: Request,
