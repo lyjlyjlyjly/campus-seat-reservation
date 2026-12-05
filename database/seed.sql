@@ -25,8 +25,46 @@ WHERE (u.username = 'student01' AND r.code = 'student')
    OR (u.username = 'maint01' AND r.code = 'repairer')
    OR (u.username = 'admin01' AND r.code = 'admin');
 
--- 虚构教室，供 M1/M2/M3 演示；D-R03 的楼宇、座位与容量扩展由 G3 补充。
+-- 虚构 D-R03 院系与楼宇；虚构房间/座位仅供本地演示。
+INSERT OR IGNORE INTO department (code, name) VALUES
+  ('GENERAL', '公共空间'),
+  ('SCIENCE', '理学部'),
+  ('HUMANITIES', '人文部');
+
+INSERT OR IGNORE INTO building (code, name) VALUES
+  ('NORTH', '北区教学楼'),
+  ('SOUTH', '南区教学楼');
+
+-- 虚构教室，供 M1/M2/M3 演示；旧 room 主键与容量保持不变。
 INSERT OR IGNORE INTO room (name, capacity, is_active) VALUES
   ('A101', 40, 1),
   ('A102', 60, 1),
   ('B201', 120, 1);
+
+-- 兼容 V1 已有演示房间：仅为尚未归属楼宇的内置房间补充初始归属。
+-- 后续管理员调整后的非空归属不会被重复执行种子覆盖。
+UPDATE room
+SET building_id = (SELECT id FROM building WHERE code = 'NORTH'),
+    room_type = 'STUDY_ROOM',
+    department_code = CASE WHEN name = 'A101' THEN 'SCIENCE' ELSE 'HUMANITIES' END
+WHERE name IN ('A101', 'A102') AND building_id IS NULL;
+
+UPDATE room
+SET building_id = (SELECT id FROM building WHERE code = 'SOUTH'),
+    room_type = 'STUDY_ROOM'
+WHERE name = 'B201' AND building_id IS NULL;
+
+-- 虚构座位，数量是演示子集，不表示教室真实容量。
+WITH RECURSIVE seat_numbers(number) AS (
+  SELECT 1
+  UNION ALL
+  SELECT number + 1 FROM seat_numbers WHERE number < 12
+)
+INSERT OR IGNORE INTO seat (room_id, label, location, has_power)
+SELECT room.id,
+       printf('%02d', seat_numbers.number),
+       printf('第%d排', (seat_numbers.number + 3) / 4),
+       CASE WHEN seat_numbers.number % 3 = 0 THEN 1 ELSE 0 END
+FROM room
+CROSS JOIN seat_numbers
+WHERE room.name IN ('A101', 'A102', 'B201');

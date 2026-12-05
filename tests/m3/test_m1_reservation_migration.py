@@ -16,26 +16,32 @@ V5_TABLES = {
     "m1_maintenance_hold",
 }
 V6_TABLES = {"m1_room_block"}
+V7_TABLES = {"building", "department", "seat"}
 
 
 def _rows(database, table):
     with connect_database(database, read_only=True) as connection:
-        return [tuple(row) for row in connection.execute(f"SELECT * FROM {table} ORDER BY rowid")]
+        query = (
+            "SELECT id, name, capacity, is_active FROM room ORDER BY id"
+            if table == "room"
+            else f"SELECT * FROM {table} ORDER BY rowid"
+        )
+        return [tuple(row) for row in connection.execute(query)]
 
 
 def test_m1_r03_v5_empty_database_installs_all_formal_tables(tmp_path):
     database = tmp_path / "empty.sqlite3"
 
-    assert initialize_database(database) == 6
+    assert initialize_database(database) == 7
     with connect_database(database, read_only=True) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
         tables = {
             row[0]
             for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-        assert (V5_TABLES | V6_TABLES) <= tables
+        assert (V5_TABLES | V6_TABLES | V7_TABLES) <= tables
         index_sql = connection.execute(
             "SELECT sql FROM sqlite_master WHERE type = 'index' "
             "AND name = 'm1_room_block_active'"
@@ -77,7 +83,7 @@ def test_m1_r03_v5_upgrade_from_v4_preserves_existing_rows_and_replays(tmp_path)
     before = {table: _rows(database, table) for table in (
         "app_user", "room", "room_application", "repair_order"
     )}
-    assert initialize_database(database) == 6
+    assert initialize_database(database) == 7
     assert {table: _rows(database, table) for table in before} == before
     assert all(_rows(database, table) == [] for table in V5_TABLES)
 
@@ -104,7 +110,7 @@ def test_m1_r03_v5_upgrade_from_v4_preserves_existing_rows_and_replays(tmp_path)
     saved_hours = _rows(database, "m1_room_opening_hours")
     saved_holds = _rows(database, "m1_maintenance_hold")
     for _ in range(2):
-        assert initialize_database(database) == 6
+        assert initialize_database(database) == 7
         assert {table: _rows(database, table) for table in before} == before
         assert _rows(database, "reservation") == saved_reservations
         assert _rows(database, "reservation_status_history") == saved_history
@@ -114,7 +120,7 @@ def test_m1_r03_v5_upgrade_from_v4_preserves_existing_rows_and_replays(tmp_path)
 
 def test_m1_r03_v5_foreign_keys_and_checks_reject_invalid_rows(tmp_path):
     database = tmp_path / "constraints.sqlite3"
-    assert initialize_database(database) == 6
+    assert initialize_database(database) == 7
     with connect_database(database) as connection:
         connection.execute(
             "INSERT INTO app_user (id, username, password_hash, display_name) "

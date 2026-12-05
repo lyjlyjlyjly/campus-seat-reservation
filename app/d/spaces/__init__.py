@@ -1,1 +1,5 @@
-"""G3：楼宇、教室和座位主数据，待公共字段冻结后实现。"""
+"""D-R03 空间主数据及供 M1 使用的只读 adapter。"""
+
+from app.d.spaces.adapter import SpaceSeat, SpacesAdapter, adapter
+
+__all__ = ["SpaceSeat", "SpacesAdapter", "adapter"]
