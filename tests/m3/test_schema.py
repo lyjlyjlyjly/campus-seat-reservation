@@ -27,9 +27,9 @@ def order_rows(database):
 
 def test_m3_r01_empty_database_applies_real_shared_and_module_sql(tmp_path, migrations_dir):
     path = tmp_path / "empty.sqlite3"
-    assert initialize_database(path, migrations_dir=migrations_dir) == 5
+    assert initialize_database(path, migrations_dir=migrations_dir) == 6
     with connect_database(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
         assert connection.execute("SELECT COUNT(*) FROM app_user").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM room").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM repair_order").fetchone()[0] == 0
@@ -40,7 +40,7 @@ def test_m3_r01_empty_database_applies_real_shared_and_module_sql(tmp_path, migr
 
 def test_m3_r01_upgrade_and_repeat_preserve_shared_and_order_data(v1_database, migrations_dir):
     before = shared_rows(v1_database)
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 5
+    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 6
     after = shared_rows(v1_database)
     # V3 只追加授权行；升级前已有的共享数据必须仍是各自表的前缀。
     for table, rows in before.items():
@@ -52,7 +52,7 @@ def test_m3_r01_upgrade_and_repeat_preserve_shared_and_order_data(v1_database, m
     )
     saved = get_repair_order(v1_database, order_id)
     for _ in range(2):
-        assert initialize_database(v1_database, migrations_dir=migrations_dir) == 5
+        assert initialize_database(v1_database, migrations_dir=migrations_dir) == 6
         assert shared_rows(v1_database) == after
         assert get_repair_order(v1_database, order_id) == saved
         assert len(order_rows(v1_database)) == 1
@@ -171,7 +171,7 @@ def test_m3_r03_v4_upgrade_preserves_existing_orders_and_adds_nullable_completio
                       1, 1, '2026-11-12T04:00:00Z', '2026-11-12T05:00:00Z',
                       '2026-11-12T03:00:00Z', '2026-11-12T05:00:00Z')"""
         )
-    assert initialize_database(database, migrations_dir=migrations_dir) == 5
+    assert initialize_database(database, migrations_dir=migrations_dir) == 6
     saved = get_repair_order(database, 1)
     assert saved == {
         "id": 1, "reporter_id": 1, "room_id": 10, "fault_type": "WATER",
@@ -182,7 +182,7 @@ def test_m3_r03_v4_upgrade_preserves_existing_orders_and_adds_nullable_completio
         "created_at": "2026-11-12T03:00:00Z", "updated_at": "2026-11-12T05:00:00Z",
     }
     with connect_database(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
         indexes = connection.execute(
             "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='repair_order'"
             " ORDER BY name"
@@ -191,7 +191,7 @@ def test_m3_r03_v4_upgrade_preserves_existing_orders_and_adds_nullable_completio
         "repair_order_assignee_status", "repair_order_reporter_created",
         "repair_order_status_created",
     ]
-    assert initialize_database(database, migrations_dir=migrations_dir) == 5
+    assert initialize_database(database, migrations_dir=migrations_dir) == 6
     assert get_repair_order(database, 1) == saved
 
 
