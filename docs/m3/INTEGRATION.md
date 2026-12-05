@@ -6,7 +6,7 @@
 
 2026-12-05 LOCAL-021 更新：新增 `database/migrations/V3__m3_repair_permissions.sql`，正式初始化 `repair:report`、`repair:read_own`、`repair:assign`、`repair:read_assigned`、`repair:start` 五项权限及固定角色映射；迁移链版本当时为 3。映射沿用本文件原有暂定方案，仍待 G2/迁移负责人评审；真实登录、浏览器及并发人工验收仍未执行。详见 [LOCAL-021](../specs/LOCAL-021-m3-repair-permissions.md)。
 
-2026-12-05 LOCAL-026 候选更新：V5 将 M1 预约、预约状态历史、开放时段与维修占用表纳入正式迁移链，默认 schema 版本为 5。座位和维修工单引用暂保留为不透明整数，待 G1/G3 及受影响组评审；本批不接入空间适配器或 M3→M1 写回。详见 [LOCAL-026](../specs/LOCAL-026-m1-formal-migration.md)。
+2026-12-05 LOCAL-026 候选更新：V5 将 M1 预约、预约状态历史、开放时段与维修占用表纳入正式迁移链，候选 schema 版本为 5。PR 重建分支以 `origin/main=3dc66e5` 为基线，承接原候选提交 `56e1034` 的迁移；座位和维修工单引用暂保留为不透明整数，待 G1/G3 及受影响组评审。本批不接入空间适配器或 M3→M1 写回。详见 [LOCAL-026](../specs/LOCAL-026-m1-formal-migration.md)。
 
 2026-12-04 LOCAL-018 更新：PR #32 已将 `database/migrations/V2__m3_repair_order.sql` 合入 `main`，M3 schema 测试从正式迁移链构建隔离库并覆盖 V1 升级；PR CI 成功。V2 不含 `repair:*` 权限，真实账号执行 M3 操作和浏览器人工验收仍待完成。当前 LOCAL-018 在 `ASSIGNED` 工单开始维修前增加重新指派能力，不改变 `/assign` 原有语义、状态名或 schema；本地全仓 CI 通过，远端 PR CI 和评审待完成。详见 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md) 与 [LOCAL-018](../specs/LOCAL-018-m3-reassignment.md)。
 
