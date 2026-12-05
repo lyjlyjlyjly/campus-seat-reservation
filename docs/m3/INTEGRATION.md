@@ -6,6 +6,8 @@
 
 2026-12-05 LOCAL-021 更新：新增 `database/migrations/V3__m3_repair_permissions.sql`，正式初始化 `repair:report`、`repair:read_own`、`repair:assign`、`repair:read_assigned`、`repair:start` 五项权限及固定角色映射；迁移链版本当时为 3。映射沿用本文件原有暂定方案，仍待 G2/迁移负责人评审；真实登录、浏览器及并发人工验收仍未执行。详见 [LOCAL-021](../specs/LOCAL-021-m3-repair-permissions.md)。
 
+2026-12-05 LOCAL-026 候选更新：V5 将 M1 预约、预约状态历史、开放时段与维修占用表纳入正式迁移链，候选 schema 版本为 5。PR 重建分支以 `origin/main=3dc66e5` 为基线，承接原候选提交 `56e1034` 的迁移；座位和维修工单引用暂保留为不透明整数。[PR #46](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/46) 初始 head `f4966f1` 的 push 与 PR CI 均通过；G1/G3 schema 评审及迁移顺序确认仍待完成。本批不接入空间适配器或 M3→M1 写回。详见 [LOCAL-026](../specs/LOCAL-026-m1-formal-migration.md)。
+
 2026-12-04 LOCAL-018 更新：PR #32 已将 `database/migrations/V2__m3_repair_order.sql` 合入 `main`，M3 schema 测试从正式迁移链构建隔离库并覆盖 V1 升级；PR CI 成功。V2 不含 `repair:*` 权限，真实账号执行 M3 操作和浏览器人工验收仍待完成。当前 LOCAL-018 在 `ASSIGNED` 工单开始维修前增加重新指派能力，不改变 `/assign` 原有语义、状态名或 schema；本地全仓 CI 通过，远端 PR CI 和评审待完成。详见 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md) 与 [LOCAL-018](../specs/LOCAL-018-m3-reassignment.md)。
 
 本文件维护 M3 的模块能力、实际合入状态及公共接入依赖；各批 spec 保留各自范围、选择和验证记录。最新功能来源为 [LOCAL-023](../specs/LOCAL-023-m3-acceptance.md)，此前为 [LOCAL-022](../specs/LOCAL-022-m3-completion.md) 与 [M3-LOCAL-008](../specs/M3-LOCAL-008-start-repair.md)，原交接复核见 [009](../specs/M3-LOCAL-009-integration-review.md)。派单、查询、创建与持久化基础分别见 [007](../specs/M3-LOCAL-007-manual-assignment.md)、[006](../specs/M3-LOCAL-006-order-queries.md)、[005](../specs/M3-LOCAL-005-report-create.md)、[004](../specs/M3-LOCAL-004-persistence.md)。各批按可替换的暂定契约独立开发；**暂定契约不等于团队批准**，公共接入仍须协调相关负责人。
@@ -17,7 +19,7 @@ LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线�
 ## 当前能力与边界
 
 - **M3 已发布模块代码覆盖房间创建、本人查询、手动派单、本人受理、开始维修、提交完工、报修人验收/驳回评价及正式工单迁移；LOCAL-018 增加维修开始前重新指派，LOCAL-022 增加维修中→待验收，LOCAL-023 增加待验收→完成/维修中。** 模块代码合入和 CI 成功不等于真实账号流程、浏览器或公共契约已验收。
-- `main` 默认迁移目录会把新库初始化到 `schema_version=4`，创建 `repair_order` 并由 V3 初始化五项 `repair:*` 权限，V4 重建工单表加入完工/验收列与待验收、完成状态。迁移测试使用完整正式迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
+- 完整迁移链会把新库初始化到 `schema_version=5`，创建 `repair_order` 并由 V3 初始化五项 `repair:*` 权限，V4 重建工单表加入完工/验收列与待验收、完成状态，V5 创建 M1 预约与占用表。迁移测试使用完整正式迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
 - G2 的 `current_user`、会话路由及登录页面已随 PR #28 合入；V3 已提供正式 repair 权限映射，真实账号端到端验收仍待完成。
 - 状态规则与报修文本规范化已分别随 PR #29、#30 接入派单/开始维修和报修模型；相关模块验证记录见 [LOCAL-014](../specs/LOCAL-014-m3-state-rule-integration.md) 与 [LOCAL-015](../specs/LOCAL-015-m3-report-text-normalizer.md)。
 - 维修中工单可由实际受理人提交为待验收（LOCAL-022）；报修人可验收通过（可选 1–5 星评价）或驳回返修（LOCAL-023），`DONE` 已可达。座位报修、超时升级及 M3→M1 写回仍未实现；维修开始前的重新指派由 LOCAL-018 单独交付。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
@@ -100,7 +102,7 @@ git diff origin/main...origin/m3/local-005-report-create
 | [my-orders.html](../../web/templates/m3/my-orders.html) / [order-detail.html](../../web/templates/m3/order-detail.html) / [orders.js](../../web/assets/m3/orders.js) / [orders.css](../../web/assets/m3/orders.css) | 本人列表与详情；安全文本、保留正文换行、北京时间、空/加载/失败状态。报修人待验收时显示星级选择与验收/驳回按钮；结果不明不自动重发。刷新鉴权失败时清除上次正文 |
 | [dispatch.html](../../web/templates/m3/dispatch.html) / [dispatch.js](../../web/assets/m3/dispatch.js) / [dispatch.css](../../web/assets/m3/dispatch.css) / [time.js](../../web/assets/m3/time.js) | 管理队列、状态筛选、带 label 的派单表单；time.js 从原查询页提取，查询与派单共用北京时间转换，没有新增依赖 |
 | [assigned.html](../../web/templates/m3/assigned.html) / [assigned.js](../../web/assets/m3/assigned.js) | 本人受理列表、筛选、开始与提交完工按钮；复用 orders.css/time.js，四张既有 M3 页面新增入口。无浏览器身份开关 |
-| [tests/m3/conftest.py](../../tests/m3/conftest.py) | 临时迁移组装及真实共享数据夹具；从正式 V1–V4 复制到 pytest 临时目录，旧库 fixture 只应用正式 V1 |
+| [tests/m3/conftest.py](../../tests/m3/conftest.py) | 临时迁移组装及真实共享数据夹具；从正式 V1–V5 复制到 pytest 临时目录，旧库 fixture 只应用正式 V1 |
 | [app/bootstrap.py](../../app/bootstrap.py) / [app/common/db.py](../../app/common/db.py) | 复用 `initialize_database(..., migrations_dir=...)` 及 `connect_database`，没有修改公共实现 |
 
 低层 repository 保留 `ValueError` / `sqlite3.IntegrityError` / `sqlite3.OperationalError`，不偷偷修库；005 创建服务与 M3Route 将明确输入/身份/依赖错误转换为下面的响应。未知数据库或代码异常记录服务端日志并返回不含内部细节的 500，不能一律伪装成 422/503。
@@ -204,7 +206,7 @@ M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与�
 
 1. LOCAL-016 已核对最新 main 及远端迁移分支，保留 V1 并将既有工单 DDL 接入 V2；不修改已提交 V1。
 2. 工单表的创建维护位置为 `database/migrations/V2__m3_repair_order.sql`，完工状态重建为 `database/migrations/V4__m3_repair_completion.sql`；报修权限映射为 `database/migrations/V3__m3_repair_permissions.sql`。
-3. M3 schema 测试已从正式 V1–V4 迁移文件建立隔离副本，覆盖空库、V1/V3 升级、重复执行、数据保留和约束。权限夹具按权限 code 解析 ID，不能假定权限表为空或硬编码 ID 未被占用。
+3. M3 schema 测试从正式 V1–V5 迁移文件建立隔离副本，覆盖空库、旧版本升级、重复执行、数据保留和约束。LOCAL-026 另覆盖 V5 增加 M1 表的行为。权限夹具按权限 code 解析 ID，不能假定权限表为空或硬编码 ID 未被占用。
 4. 权限初始化由 LOCAL-021 的 V3 按本文五权限映射写入，保留原 room 授权；映射仍待 G2 评审，不由 M3 请求写授权表。
 5. 005–008 与 LOCAL-022 已实现创建、查询、手动派单、开始维修和提交完工，正式接入时完成上述 G2 装配和真实会话验收。核对 repairer/五权限初始化，保留派单资格与开始/完工权限的区别。核对 M3Route 在共享错误处理器存在时保持局部响应及派单/开始各自校验提示，避免双层包装。需求基线依据实际合入及验证证据维护，分别记录模块能力、公共接入和人工验收，不能仅凭代码合入就宣布整条业务链已交付。
 
