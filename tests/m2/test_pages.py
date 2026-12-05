@@ -33,6 +33,16 @@ def test_static_assets_are_served(seeded_client: TestClient):
         assert len(response.text) > 200, path
 
 
+def test_m2_r05_cancel_endpoint_documents_allowed_states(seeded_client: TestClient):
+    response = seeded_client.get("/openapi.json")
+    assert response.status_code == 200
+    operation = response.json()["paths"]["/m2/applications/{application_id}/cancel"]["post"]
+    assert operation["summary"] == "撤销本人待审批申请"
+    assert "PENDING_L1" in operation["description"]
+    assert "PENDING_L2" in operation["description"]
+    assert "已审批或已结束" in operation["description"]
+
+
 def test_login_page_lists_only_fictional_demo_accounts(seeded_client: TestClient):
     body = seeded_client.get("/m2/login").text
     for username in ("teacher01", "leader01", "approver01", "student01"):
