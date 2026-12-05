@@ -1,0 +1,11 @@
+[Unit]
+Description=Run campus seat M2 approval timeout processing periodically
+
+[Timer]
+# The interval controls scan frequency; timeout hours remain environment-configured.
+OnBootSec=2min
+OnUnitActiveSec=5min
+Unit=campus-seat-m2-expiration.service
+
+[Install]
+WantedBy=timers.target
