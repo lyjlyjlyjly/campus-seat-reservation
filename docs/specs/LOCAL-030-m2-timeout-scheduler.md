@@ -51,4 +51,10 @@
 - Linux 目标机：`systemd-analyze verify` 检查 unit；隔离库启动 service 后检查申请状态、重复执行和 journal；此项须真实部署环境提供后执行。
 - 不新增业务测试或在本地运行 pytest；本 PR 的 GitHub CI 负责仓库现有检查。
 
-实际结果将在提交后填写；没有运行的系统级验收不标记为通过。
+实际结果：
+
+- `git diff --check origin/main...HEAD`：通过。
+- `python scripts/check_git_policy.py --base origin/main --head HEAD`：通过。
+- 本地 pytest：未运行；本批仅新增 systemd unit 与部署说明，没有改业务逻辑。
+- `systemd-analyze verify` 与真实 service 启动：未运行；当前工作区为 Windows，且项目尚未提供目标 Linux 主机、安装路径、服务账号和获准的 N 小时配置。
+- pre-push 门禁与 GitHub CI：推送后以实际结果补记；部署验收仍待 Linux 目标环境。
