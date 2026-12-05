@@ -5,7 +5,7 @@ from datetime import datetime
 from sqlite3 import Connection
 from typing import Iterable, Protocol
 
-from app.m1 import maintenance, opening_hours
+from app.m1 import maintenance, opening_hours, room_blocks
 from app.m1.reservations import Spaces, interval, occupied
 
 
@@ -28,6 +28,7 @@ def list_seats(
     start, end = interval(start, end)
     db.execute("BEGIN")
     in_repair = bool(maintenance.active_rooms(db, room_id))
+    is_blocked = bool(room_blocks.active_rooms(db, start, end, room_id))
     is_closed = bool(opening_hours.closed_rooms(db, start, end, room_id))
     result = []
     for seat in catalog.seats(db, room_id):
@@ -35,7 +36,7 @@ def list_seats(
             continue
         if in_repair:
             status = "MAINTENANCE"
-        elif is_closed or not catalog.available(db, seat.id, start, end):
+        elif is_blocked or is_closed or not catalog.available(db, seat.id, start, end):
             status = "UNAVAILABLE"
         elif occupied(db, seat.id, start, end):
             status = "RESERVED"

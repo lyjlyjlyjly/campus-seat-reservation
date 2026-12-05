@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from sqlite3 import Connection
 from typing import Iterable, Protocol
 
-from app.m1 import maintenance, opening_hours
+from app.m1 import maintenance, opening_hours, room_blocks
 from app.m1.errors import ReservationError
 
 
@@ -53,7 +53,11 @@ def search(db: Connection, spaces: Spaces, room_id: int,
            start: datetime, end: datetime) -> list[int]:
     start, end = interval(start, end)
     db.execute("BEGIN")
-    if maintenance.active_rooms(db, room_id) or opening_hours.closed_rooms(db, start, end, room_id):
+    if (
+        maintenance.active_rooms(db, room_id)
+        or opening_hours.closed_rooms(db, start, end, room_id)
+        or room_blocks.active_rooms(db, start, end, room_id)
+    ):
         return []
     return [
         seat_id for seat_id in spaces.seat_ids(db, room_id)
@@ -70,6 +74,8 @@ def book(db: Connection, spaces: Spaces, user_id: int, seat_id: int,
         raise ReservationError(409, "座位不可预约或时段超出开放时间")
     if any(seat_id in spaces.seat_ids(db, room_id) for room_id in maintenance.active_rooms(db)):
         raise ReservationError(409, "座位所在教室正在维修")
+    if any(seat_id in spaces.seat_ids(db, room_id) for room_id in room_blocks.active_rooms(db, start, end)):
+        raise ReservationError(409, "座位所在教室已被整借占用")
     if not opening_hours.seat_allowed(db, spaces, seat_id, start, end):
         raise ReservationError(409, "预约时段超出管理员设置的开放时间")
     if occupied(db, seat_id, start, end):
