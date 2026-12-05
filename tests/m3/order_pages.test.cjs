@@ -23,7 +23,14 @@ const order = () => ({
   id: 41, room_id: 10, room_name: '<img src=x onerror=alert(1)>', fault_type: 'WATER', status: 'REPORTED',
   created_at: '2026-11-18T20:30:00Z', updated_at: '2026-11-18T20:30:00Z', reporter_id: 1,
   description: '<script>alert(1)</script>\n中文  💡', assigned_to: null, assigned_by: null,
-  assigned_at: null, started_at: null,
+  assigned_at: null, started_at: null, completed_at: null, accepted_at: null, rating: null,
+  can_accept: false, can_reject: false,
+});
+const pending = () => ({
+  ...order(), status: 'PENDING_ACCEPTANCE', assigned_to: 2, assigned_by: 3,
+  assigned_at: '2026-11-18T21:00:00Z', started_at: '2026-11-18T22:00:00Z',
+  completed_at: '2026-11-18T23:00:00Z', updated_at: '2026-11-18T23:00:00Z',
+  can_accept: true, can_reject: true,
 });
 const summary = () => response(200, {items: [order()], total: 1});
 
@@ -122,6 +129,102 @@ test('manual reload clears previously visible data when authorization is revoked
   assert.equal(calls, 2);
   assert.equal(f.elements['orders-content'].children.length, 0);
   assert.equal(f.elements['orders-message'].textContent, '读取权限已撤销');
+});
+
+function actionSection(f) {
+  return f.elements['orders-content'].children.find(child => child.className === 'order-actions');
+}
+const byText = (nodes, text) => nodes.find(node => node.textContent === text);
+
+test('pending acceptance detail offers rating and accept/reject controls', async () => {
+  const f = fixture(async () => response(200, pending()), {mode: 'detail'});
+  await f.page.ready;
+  const section = actionSection(f);
+  assert.ok(section);
+  const select = section.children.find(node => node.tag === 'select');
+  assert.equal(select.value, '5');
+  assert.deepEqual(select.children.map(option => option.value), ['', '1', '2', '3', '4', '5']);
+  assert.ok(byText(section.children, '验收通过'));
+  assert.ok(byText(section.children, '驳回返修'));
+});
+
+test('accept posts the selected rating, then reloads and confirms DONE without retrying', async () => {
+  const calls = [];
+  const f = fixture(async (url, options) => {
+    calls.push([url, options]);
+    if (calls.length === 1) return response(200, pending());
+    if (calls.length === 2) {
+      assert.equal(url, '/m3/work-orders/41/accept');
+      assert.equal(options.method, 'POST');
+      assert.deepEqual(JSON.parse(options.body), {rating: 4});
+      return response(200, {id: 41, status: 'DONE', completed_at: '2026-11-18T23:00:00Z',
+        accepted_at: '2026-11-18T23:05:00Z', rating: 4, updated_at: '2026-11-18T23:05:00Z'});
+    }
+    assert.equal(url, '/m3/work-orders/41');
+    return response(200, {...pending(), status: 'DONE', rating: 4,
+      accepted_at: '2026-11-18T23:05:00Z', updated_at: '2026-11-18T23:05:00Z',
+      can_accept: false, can_reject: false});
+  }, {mode: 'detail'});
+  await f.page.ready;
+  const section = actionSection(f);
+  section.children.find(node => node.tag === 'select').value = '4';
+  await byText(section.children, '验收通过').listeners.click();
+  assert.equal(calls.length, 3);
+  assert.equal(f.elements['orders-message'].dataset.kind, 'success');
+  assert.match(f.elements['orders-message'].textContent, /验收已通过/);
+  assert.equal(actionSection(f), undefined);
+});
+
+test('reject posts an empty object and returns the order to IN_REPAIR', async () => {
+  const calls = [];
+  const f = fixture(async (url, options) => {
+    calls.push([url, options]);
+    if (calls.length === 1) return response(200, pending());
+    if (calls.length === 2) {
+      assert.equal(url, '/m3/work-orders/41/reject');
+      assert.deepEqual(JSON.parse(options.body), {});
+      return response(200, {id: 41, status: 'IN_REPAIR', started_at: '2026-11-18T22:00:00Z',
+        completed_at: null, accepted_at: null, rating: null, updated_at: '2026-11-18T23:05:00Z'});
+    }
+    return response(200, {...pending(), status: 'IN_REPAIR', completed_at: null,
+      can_accept: false, can_reject: false});
+  }, {mode: 'detail'});
+  await f.page.ready;
+  await byText(actionSection(f).children, '驳回返修').listeners.click();
+  assert.equal(calls.length, 3);
+  assert.match(f.elements['orders-message'].textContent, /已驳回返修/);
+  assert.equal(f.elements['orders-message'].dataset.kind, 'success');
+});
+
+test('unknown acceptance result is not retried and asks for manual reload', async () => {
+  let calls = 0;
+  const f = fixture(async () => {
+    calls++;
+    if (calls === 1) return response(200, pending());
+    return response(200, {id: 41, status: 'SOMETHING_ELSE'});
+  }, {mode: 'detail'});
+  await f.page.ready;
+  const button = byText(actionSection(f).children, '验收通过');
+  await button.listeners.click();
+  assert.equal(calls, 2);
+  assert.equal(f.elements['orders-message'].dataset.kind, 'error');
+  assert.match(f.elements['orders-message'].textContent, /结果不明/);
+  await button.listeners.click();
+  assert.equal(calls, 2);
+});
+
+test('conflict response keeps server message and reloads current state', async () => {
+  let calls = 0;
+  const f = fixture(async () => {
+    calls++;
+    if (calls === 1) return response(200, pending());
+    if (calls === 2) return response(409, {error: 'conflict', message: '工单状态已变化，仅待验收工单可以验收，请重新查询'});
+    return response(200, {...pending(), status: 'DONE', can_accept: false, can_reject: false});
+  }, {mode: 'detail'});
+  await f.page.ready;
+  await byText(actionSection(f).children, '验收通过').listeners.click();
+  assert.equal(calls, 3);
+  assert.equal(f.elements['orders-message'].textContent, '工单状态已变化，仅待验收工单可以验收，请重新查询');
 });
 
 test('network or malformed responses show failure, never success/empty or automatic retry', async () => {

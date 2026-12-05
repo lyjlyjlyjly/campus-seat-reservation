@@ -27,15 +27,24 @@ def error_response(status: int, code: str, message: str) -> JSONResponse:
 def validation_message(
     error: RequestValidationError, *, assignment: bool = False,
     start: bool = False, completion: bool = False,
+    accept: bool = False, reject: bool = False,
 ) -> str:
     # 不输出原始输入/任意字段名/异常正文；只显示已知字段与预定原因。
     if start:
         return "开始维修必须提交空 JSON 对象 {}，不接受身份、状态、时间或其他字段"
     if completion:
         return "提交完工必须提交空 JSON 对象 {}，不接受身份、状态、时间或其他字段"
+    if reject:
+        return "驳回必须提交空 JSON 对象 {}，不接受身份、状态、时间或其他字段"
     first = error.errors()[0]
     kind = first["type"]
     field = first["loc"][-1] if first["loc"] else None
+    if accept:
+        if kind == "extra_forbidden":
+            return "验收请求仅允许 rating，不接受操作者、状态、时间或其他额外字段"
+        if field == "rating":
+            return "rating 必须是 1–5 的整数，不能为布尔值、小数或数字字符串"
+        return "验收请求须为 JSON 对象，rating 可选且必须是 1–5 的整数"
     if assignment:
         if kind == "extra_forbidden":
             return "派单请求仅允许 assigned_to，不接受操作者、状态、时间或其他额外字段"
@@ -59,6 +68,8 @@ class M3Route(APIRoute):
         assignment = self.path.endswith("/work-orders/{order_id}/assign")
         start = self.path.endswith("/work-orders/{order_id}/start")
         completion = self.path.endswith("/work-orders/{order_id}/complete")
+        accept = self.path.endswith("/work-orders/{order_id}/accept")
+        reject = self.path.endswith("/work-orders/{order_id}/reject")
 
         async def handle(request):
             try:
@@ -68,6 +79,7 @@ class M3Route(APIRoute):
             except RequestValidationError as error:
                 return error_response(422, "invalid_request", validation_message(
                     error, assignment=assignment, start=start, completion=completion,
+                    accept=accept, reject=reject,
                 ))
             except HTTPException as error:
                 # G2 的 HTTPException 在此局部适配，优先于共享的全局 handler。

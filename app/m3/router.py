@@ -6,7 +6,9 @@ from fastapi.responses import HTMLResponse
 from app.common.config import PROJECT_ROOT
 from app.m3.errors import M3Route, ReportError
 from app.m3.identity import authenticated_reporter
-from app.m3.models import AssignmentCreate, RepairStart, ReportCreate, parse_order_id
+from app.m3.models import (
+    AcceptanceCreate, AssignmentCreate, RepairReject, RepairStart, ReportCreate, parse_order_id,
+)
 from app.m3 import service
 
 
@@ -97,6 +99,22 @@ def complete_work_order(
     reporter_id: int = Depends(authenticated_reporter),
 ) -> dict:
     return service.complete_repair(request.app.state.settings.database_path, reporter_id, order_id)
+
+
+@router.post("/work-orders/{order_id}/accept")
+def accept_work_order(
+    order_id: str, payload: AcceptanceCreate, request: Request,
+    reporter_id: int = Depends(authenticated_reporter),
+) -> dict:
+    return service.accept_repair(request.app.state.settings.database_path, reporter_id, order_id, payload)
+
+
+@router.post("/work-orders/{order_id}/reject")
+def reject_work_order(
+    order_id: str, payload: RepairReject, request: Request,
+    reporter_id: int = Depends(authenticated_reporter),
+) -> dict:
+    return service.reject_repair(request.app.state.settings.database_path, reporter_id, order_id)
 
 
 @router.post("/work-orders/{order_id}/assign")

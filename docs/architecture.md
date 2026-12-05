@@ -40,7 +40,7 @@ M3 service 在真实连接中复核 ACTIVE 身份和数据库权限。查询通�
 | 页面 | 模块能力 |
 |---|---|
 | `/m3/report` | 房间文字报修；[005 规格](specs/M3-LOCAL-005-report-create.md) |
-| `/m3/my-orders`、`/m3/orders/{order_id}` | 本人工单列表与有权限的详情读取；[006 规格](specs/M3-LOCAL-006-order-queries.md) |
+| `/m3/my-orders`、`/m3/orders/{order_id}` | 本人工单列表与有权限的详情读取；报修人对待验收工单验收（可选 1–5 星评价）或驳回返修；[006 规格](specs/M3-LOCAL-006-order-queries.md)、[LOCAL-023](specs/LOCAL-023-m3-acceptance.md) |
 | `/m3/dispatch` | 管理队列、合法维修人员候选与手动派单；[007 规格](specs/M3-LOCAL-007-manual-assignment.md) |
 | `/m3/assigned` | 本人受理列表、开始维修与提交完工；[008 规格](specs/M3-LOCAL-008-start-repair.md)、[LOCAL-022](specs/LOCAL-022-m3-completion.md) |
 
@@ -56,12 +56,12 @@ M3 service 在真实连接中复核 ACTIVE 身份和数据库权限。查询通�
 - G2 的会话、固定 RBAC、教室申请及其页面随 LOCAL-012 候选分支接入，待跨组评审、PR CI 与人工验收。规格见 [G2-LOCAL-001](specs/G2-LOCAL-001-auth-session-rbac.md)、[G2-LOCAL-002](specs/G2-LOCAL-002-room-application.md) 与 [LOCAL-012](specs/LOCAL-012-g2-integration.md)。接口为 `current_user(request)`/`SessionUser`，认证路径为 `/m2/auth/*`，登录页为 `/m2/login`。
 - M3 的 `repair:report`、`repair:read_own`、`repair:assign`、`repair:read_assigned`、`repair:start` 已由 V3 初始化，并沿用固定角色映射（见 [LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)）。该映射仍是暂定契约，待 G2/迁移负责人评审；模块不自动创建权限或按角色名绕过检查。
 - 每次连接启用外键并明确事务范围；输入值采用 SQL 参数绑定，连接用完关闭。模块测试使用独立临时 SQLite，不读取开发库。
-- M3 当前可经接口到达的状态为 `REPORTED → ASSIGNED → IN_REPAIR → PENDING_ACCEPTANCE`；V4 已为 `DONE`、`accepted_at` 与 `rating` 预留约束和列，但报修人验收/退回尚未开放。座位报修、评价、超时与 M3→M1 写回仍未实现；后续 HTTP 写回取舍见 [ADR-003](../.agents/notes/proposed/architecture/2026-10-20-adr-003-seat-state-integration.md)。
+- M3 当前可经接口到达的状态为 `REPORTED → ASSIGNED → IN_REPAIR → PENDING_ACCEPTANCE → DONE`，待验收也可驳回回到 `IN_REPAIR`；`DONE`、`accepted_at` 与 `rating` 由 V4 提供结构，LOCAL-023 开放报修人验收与评价。座位报修、超时升级、图片与 M3→M1 写回仍未实现；后续 HTTP 写回取舍见 [ADR-003](../.agents/notes/proposed/architecture/2026-10-20-adr-003-seat-state-integration.md)。
 
 ## 后续接入顺序
 
 1. 完成 LOCAL-012 的认证公共契约跨组评审、PR CI 与人工验收，再按评审结论决定合入；保留原分支和 V1 历史。
 2. M3 工单表已由 V2、报修权限映射已由 V3、完工状态已由 V4 接入正式初始化；权限映射仍待 G2 与迁移负责人评审，不能由 M3 模块自行授权。
-3. 在已准备的真实演示环境完成登录、报修、派单、开始维修、对象隔离、失败提示和浏览器交互验收，实际填写验收人与结果。
+3. 在已准备的真实演示环境完成登录、报修、派单、开始维修、提交完工、验收/驳回、对象隔离、失败提示和浏览器交互验收，实际填写验收人与结果。
 
 需求状态以 [需求基线](requirements.md) 为准。服务器部署、生产审批、动态角色管理、定时任务和跨模块写回继续保留在后续范围。
