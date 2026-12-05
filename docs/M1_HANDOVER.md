@@ -10,7 +10,7 @@
 
 详见 [任务规格](specs/M1-IMPLEMENTATION.md)、[M1 业务入口](M1_API.md)、[M2 候选契约](M1_M2_API_CONTRACT.md) 和 [M3 接入](M1_M3_INTEGRATION.md)。
 
-签到、违约和统计核心位于 `app/m1/attendance.py`。签到验证服务端提供的每日码，预约开始后的 15 分钟内允许本人签到。内部超时处理将已过签到窗口的 BOOKED 更新为 NO_SHOW，同时记录一次状态变更。房间统计按北京时间的预约开始日汇总。预约页已接入本人签到操作；启用时需配置 `CAMPUS_M1_CHECK_IN_SECRET`。部署方可通过 `python -m app.m1.attendance_cli code <room_id>` 获取有效教室的当日码，通过 `python -m app.m1.attendance_cli expire` 执行一次超时处理。管理员在 `/m1/operations` 可以显示今日教室码和查询运营统计。部署方可显式运行 `python -m app.m1.attendance_cli watch --interval 30` 持续处理超时预约，支持 Ctrl+C 退出。若进程因数据库错误退出，可由部署方的进程管理器重启。浏览器界面以及轮询均依赖正式数据库；轮询进程还未部署，提醒渠道待确认。详见 [签到、违约与统计规格](specs/M1-LOCAL-008-attendance.md)。
+签到、违约和统计核心位于 `app/m1/attendance.py`。签到验证服务端提供的每日码，预约开始后的 15 分钟内允许本人签到。内部超时处理将已过签到窗口的 BOOKED 更新为 NO_SHOW，同时记录一次状态变更。房间统计按北京时间的预约开始日汇总。预约页已接入本人签到操作；生成签到码时需配置 `CAMPUS_M1_CHECK_IN_SECRET`。部署方可通过 `python -m app.m1.attendance_cli code <room_id>` 获取有效教室的当日码，通过 `python -m app.m1.attendance_cli expire` 执行一次超时处理。管理员在 `/m1/operations` 可以显示今日教室码和查询运营统计。M1-R06 的轮询可通过 `python -m app.m1.attendance_cli watch --interval 30` 或 [systemd service 模板](specs/LOCAL-031-m1-no-show-scheduler.md)运行；真实服务器 service 仍待安装和启用。浏览器验收与提醒渠道待确认。详见 [签到、违约与统计规格](specs/M1-LOCAL-008-attendance.md)。
 
 预约页支持查询站内提醒和本人预约状态历史。提醒随页面查询生成，外部发送及投递计划待确认。预约历史携带 M1 来源与预约引用，M2/M3 回写源待确认。详见 [站内提醒与状态来源](specs/M1-LOCAL-011-reminders-and-history.md)。
 
