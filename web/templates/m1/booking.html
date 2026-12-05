@@ -11,45 +11,95 @@
 <body>
   <main class="page">
     <h1>自习座位预约</h1>
-    <nav aria-label="座位服务"><a href="/">返回首页</a><a id="repair-link" href="/m1/repair">设施报修</a><a href="/m1/operations">运营管理</a></nav>
+    <nav aria-label="座位服务">
+      <a href="/">返回首页</a>
+      <a id="repair-link" href="/m1/repair">设施报修</a>
+      <a href="/m1/operations">运营管理</a>
+    </nav>
+
     <section class="module">
-      <h2>查找座位</h2>
-      <form id="search">
-        <p><label>房间 <select id="room" required></select></label></p>
-        <p id="capacity"></p>
-        <p><label>开始时间 <input id="start" type="datetime-local" step="3600" required></label></p>
-        <p><label>结束时间 <input id="end" type="datetime-local" step="3600" required></label></p>
-        <p>时间使用北京时间，请选择未来的整点。</p>
-        <p><label><input id="power-only" type="checkbox"> 仅显示带插座的座位</label></p>
-        <button>查询座位</button>
+      <h2>查找与选座</h2>
+      <form id="search" class="search-form">
+        <div class="search-grid">
+          <label class="field">
+            <span>教室</span>
+            <select id="room" required></select>
+          </label>
+          <label class="field">
+            <span>预约日期（北京时间）</span>
+            <input id="booking-date" type="date" required>
+          </label>
+          <label class="field">
+            <span>开始整点</span>
+            <select id="start-hour" required></select>
+          </label>
+          <label class="field">
+            <span>预约时长</span>
+            <select id="duration-hours" required>
+              <option value="1">1 小时</option>
+              <option value="2" selected>2 小时</option>
+              <option value="3">3 小时</option>
+              <option value="4">4 小时</option>
+            </select>
+          </label>
+        </div>
+        <div class="search-meta">
+          <span id="capacity" class="meta-pill"></span>
+          <span id="time-preview" class="time-preview"></span>
+        </div>
+        <div class="search-actions">
+          <label class="checkbox-field">
+            <input id="power-only" type="checkbox">
+            <span>仅显示带插座（⚡）座位</span>
+          </label>
+          <button type="submit" class="btn-primary">查询座位</button>
+        </div>
       </form>
+
       <p id="search-status" role="status"></p>
-      <ul id="seats" class="seat-list"></ul>
-      <form id="confirmation" hidden>
-        <p id="summary"></p>
-        <button>确认预约</button>
-        <button type="button" id="dismiss">返回选择</button>
+
+      <div id="seat-legend" class="seat-legend" aria-label="座位状态图例">
+        <span class="legend-item"><i class="swatch swatch-available"></i>可预约</span>
+        <span class="legend-item"><i class="swatch swatch-selected"></i>已选</span>
+        <span class="legend-item"><i class="swatch swatch-reserved"></i>已预约</span>
+        <span class="legend-item"><i class="swatch swatch-maintenance"></i>维修中</span>
+        <span class="legend-item"><i class="swatch swatch-unavailable"></i>暂不可约</span>
+        <span class="legend-item">⚡ 带插座</span>
+      </div>
+
+      <div id="room-stage" class="room-stage" hidden>讲台 / 教室前方</div>
+      <ul id="seats" class="seat-grid" aria-label="座位平面图"></ul>
+
+      <form id="confirmation" class="confirm-panel" hidden>
+        <p id="summary" class="confirm-summary"></p>
+        <div class="confirm-actions">
+          <button type="submit" class="btn-primary">确认预约</button>
+          <button type="button" id="dismiss" class="btn-secondary">返回选择</button>
+        </div>
       </form>
       <p id="booking-status" role="status"></p>
     </section>
+
     <section class="module">
       <h2>我的预约</h2>
-      <button id="refresh">查询与刷新</button>
+      <button id="refresh" type="button" class="btn-secondary">查询与刷新</button>
       <p id="history-status" role="status"></p>
       <p id="detail" role="status"></p>
       <ul id="status-history"></ul>
       <p id="reminders-status" role="status"></p>
       <ul id="reminders" aria-label="预约提醒"></ul>
-      <ul id="history"></ul>
-      <form id="check-in" hidden>
+      <ul id="history" class="history-list"></ul>
+      <form id="check-in" class="confirm-panel" hidden>
         <p id="check-in-title"></p>
         <p><label>签到教室 <select id="check-in-room" required></select></label></p>
         <p><label>教室签到码
           <input id="check-in-code" inputmode="numeric" autocomplete="off"
                  pattern="[0-9]{8}" maxlength="8" required>
         </label></p>
-        <button>确认签到</button>
-        <button type="button" id="dismiss-check-in">关闭</button>
+        <div class="confirm-actions">
+          <button type="submit" class="btn-primary">确认签到</button>
+          <button type="button" id="dismiss-check-in" class="btn-secondary">关闭</button>
+        </div>
       </form>
       <p id="check-in-status" role="status"></p>
     </section>
