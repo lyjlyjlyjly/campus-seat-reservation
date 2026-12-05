@@ -36,6 +36,11 @@ def test_m1_r03_v5_empty_database_installs_all_formal_tables(tmp_path):
             )
         }
         assert (V5_TABLES | V6_TABLES) <= tables
+        index_sql = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' "
+            "AND name = 'm1_room_block_active'"
+        ).fetchone()[0]
+        assert "WHERE status = 'ACTIVE'" in index_sql
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
