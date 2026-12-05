@@ -1,6 +1,7 @@
 """M1 预约 HTTP 入口，由 app.main 挂载到 /m1。"""
 
 from datetime import date, datetime, timezone
+import hmac
 from importlib import import_module
 import os
 import sqlite3
@@ -12,11 +13,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
-from app.m1 import attendance, maintenance, reminders, reservations, rooms, seats
+from app.m1 import attendance, maintenance, reminders, reservations, room_blocks, rooms, seats
 
 
 router = APIRouter()
 RoomId = Annotated[int, Path(gt=0, le=9223372036854775807)]
+BlockId = Annotated[int, Path(gt=0, le=9223372036854775807)]
 Weekday = Annotated[int, Path(ge=0, le=6)]
 
 
@@ -53,6 +55,14 @@ class CheckIn(BaseModel):
     code: str = Field(pattern=r"^[0-9]{8}$")
 
 
+class RoomBlockCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    room_id: int = Field(strict=True, gt=0, le=9223372036854775807)
+    start_at: datetime
+    end_at: datetime
+    source_id: int = Field(strict=True, gt=0, le=9223372036854775807)
+
+
 def current_user(request: Request):
     try:
         auth = import_module("app.d.auth.dependencies")
@@ -79,6 +89,16 @@ def check_in_secret() -> bytes:
     return secret
 
 
+def require_internal_token(request: Request) -> str:
+    configured = os.environ.get("CAMPUS_M1_INTERNAL_TOKEN", "")
+    if len(configured.encode("utf-8")) < 32:
+        raise HTTPException(503, "内部调用令牌尚未配置")
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer ") or not hmac.compare_digest(header[7:], configured):
+        raise HTTPException(401, "内部调用认证失败")
+    return "M2"
+
+
 def spaces(request: Request) -> reservations.Spaces:
     adapter = getattr(request.app.state, "m1_spaces", None)
     if adapter is None:
@@ -97,6 +117,7 @@ def run(request: Request, action, *args, read_only: bool = False):
         if code.startswith(("SQLITE_BUSY", "SQLITE_LOCKED", "SQLITE_CANTOPEN")) or (
             str(exc) in {"no such table: reservation", "no such table: room",
                          "no such table: m1_room_opening_hours", "no such table: m1_maintenance_hold",
+                         "no such table: m1_room_block",
                          "database is locked",
                          "unable to open database file"}
         ):
@@ -236,3 +257,40 @@ def clear_opening_hours(request: Request, room_id: RoomId, weekday: Weekday):
 @router.get("/operations/rooms/{room_id}/maintenance-history", dependencies=[Depends(require_admin)])
 def maintenance_history(request: Request, room_id: RoomId):
     return run(request, maintenance.room_history, room_id, read_only=True)
+
+
+@router.get("/operations/rooms/{room_id}/room-blocks", dependencies=[Depends(require_admin)])
+def room_block_history(request: Request, room_id: RoomId):
+    return run(request, room_blocks.room_history, room_id, read_only=True)
+
+
+@router.post("/internal/room-blocks")
+def create_room_block(
+    request: Request,
+    response: Response,
+    payload: RoomBlockCreate,
+    caller: str = Depends(require_internal_token),
+    adapter: reservations.Spaces = Depends(spaces),
+):
+    record, created = run(
+        request,
+        room_blocks.create_block,
+        adapter,
+        payload.room_id,
+        payload.start_at,
+        payload.end_at,
+        payload.source_id,
+        caller,
+    )
+    response.status_code = 201 if created else 200
+    return record
+
+
+@router.get("/internal/room-blocks/{block_id}", dependencies=[Depends(require_internal_token)])
+def get_room_block(request: Request, block_id: BlockId):
+    return run(request, room_blocks.get_block, block_id, read_only=True)
+
+
+@router.delete("/internal/room-blocks/{block_id}", dependencies=[Depends(require_internal_token)])
+def release_room_block(request: Request, block_id: BlockId):
+    return run(request, room_blocks.release_block, block_id)
