@@ -54,4 +54,4 @@ AI 初始建议：方案 A。人的选择及授权依据：用户授权本轮实
 
 命令与输出摘要：`.venv\Scripts\python.exe -m pytest tests/m2 -q` → 25 passed；`node --check web/assets/m2.js` → 通过；`git diff --check` → 通过。提交后执行 `.venv\Scripts\python.exe scripts/ci.py` → 全部检查通过，655 passed。全仓 CI 中 Git 范围、Note、Python 编译均通过。测试报告含两条依赖包弃用警告，不影响结果。首次使用系统 Python 直接运行 pytest 时因 Windows 缺少 IANA 时区库而未启动测试；在未修改仓库依赖的本地虚拟环境补装 `tzdata` 后重跑通过。
 
-未运行项及原因：远端 PR CI 与人工浏览器验收待完成；人工验收人、日期、依据：待验收。
+PR：[PR #41](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/41)。未运行项及原因：GitHub PR CI 正在等待/运行，人工浏览器验收待完成；人工验收人、日期、依据：待验收。
