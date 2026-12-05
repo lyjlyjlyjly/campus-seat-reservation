@@ -70,6 +70,10 @@ def start(client, order_id):
     return client.post(f'/m3/work-orders/{order_id}/start',json={})
 
 
+def complete(client, order_id):
+    return client.post(f'/m3/work-orders/{order_id}/complete',json={})
+
+
 def snapshot(database):
     with connect_database(database,read_only=True) as connection:
         return [tuple(row) for row in connection.execute('SELECT * FROM repair_order ORDER BY id')]
@@ -84,12 +88,13 @@ def test_m3_r03_assigned_scope_sort_white_list_and_static_route(start_client,sta
         assert data['total']==len(names)
         assert [item['id'] for item in data['items']]==[start_data[n] for n in names]
         for item in data['items']:
-            assert set(item)=={'id','room_id','room_name','fault_type','status','created_at','assigned_at','started_at','updated_at','can_start'}
+            assert set(item)=={'id','room_id','room_name','fault_type','status','created_at','assigned_at','started_at','completed_at','updated_at','can_start','can_complete'}
             assert item['can_start']==(item['status']=='ASSIGNED')
+            assert item['can_complete']==(item['status']=='IN_REPAIR')
 
 
 def test_m3_r03_assigned_filter_empty_and_reject_client_identity(start_client,start_identity,start_data):
-    for state,names in [('ASSIGNED',['same','own','older']),('IN_REPAIR',['repair'])]:
+    for state,names in [('ASSIGNED',['same','own','older']),('IN_REPAIR',['repair']),('PENDING_ACCEPTANCE',[])]:
         response=start_client.get('/m3/work-orders/assigned',params={'status':state})
         assert response.status_code==200
         assert [row['id'] for row in response.json()['items']]==[start_data[n] for n in names]
@@ -328,6 +333,98 @@ def test_m3_r03_module_flow_report_assign_start_query(start_client,start_identit
     queue=start_client.get('/m3/work-orders/dispatch?status=IN_REPAIR')
     assert queue.status_code==200 and order_id in [row['id'] for row in queue.json()['items']]
     assert get_repair_order(database,order_id)['started_at']==begun.json()['started_at']
+    start_identity['id']=4
+    finished=complete(start_client,order_id)
+    assert finished.status_code==200 and finished.json()['status']=='PENDING_ACCEPTANCE'
+    start_identity['id']=1
+    detail=start_client.get(f'/m3/work-orders/{order_id}')
+    assert detail.json()['status']=='PENDING_ACCEPTANCE'
+    assert detail.json()['completed_at']==finished.json()['completed_at']
+
+
+def test_m3_r03_complete_commits_pending_acceptance_and_preserves_start_fields(start_client,start_identity,start_data,database):
+    start_identity['id']=4
+    before=get_repair_order(database,start_data['repair'])
+    begin=datetime.now(timezone.utc).replace(microsecond=0)
+    response=complete(start_client,start_data['repair'])
+    end=datetime.now(timezone.utc).replace(microsecond=0)
+    assert response.status_code==200
+    saved=get_repair_order(database,start_data['repair'])
+    assert set(response.json())=={'id','status','completed_at','updated_at'}
+    assert response.json()=={key:saved[key] for key in ['id','status','completed_at','updated_at']}
+    assert saved['status']=='PENDING_ACCEPTANCE'
+    assert saved['completed_at']==saved['updated_at']
+    assert begin<=datetime.strptime(saved['completed_at'],'%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)<=end
+    unchanged={key:value for key,value in saved.items() if key not in {'status','completed_at','updated_at'}}
+    assert unchanged=={key:value for key,value in before.items() if key not in {'status','completed_at','updated_at'}}
+    again=complete(start_client,start_data['repair'])
+    assert again.status_code==409 and again.json()['message']=='工单状态已变化，仅维修中工单可以提交完工，请重新查询'
+    assert get_repair_order(database,start_data['repair'])==saved
+    rows=start_client.get('/m3/work-orders/assigned',params={'status':'PENDING_ACCEPTANCE'}).json()['items']
+    assert [row['id'] for row in rows]==[start_data['repair']]
+    assert rows[0]['can_start'] is False and rows[0]['can_complete'] is False
+
+
+def test_m3_r03_complete_requires_start_permission_and_actual_assignee(start_client,start_identity,start_data,database):
+    before=snapshot(database)
+    for user in [5,3,1]:  # 其他维修员、管理员及普通报修人均不能代替实际受理人。
+        start_identity['id']=user
+        response=complete(start_client,start_data['repair'])
+        assert response.status_code==403 and response.json()['error']=='forbidden'
+    assert snapshot(database)==before
+    start_identity['id']=4
+    with connect_database(database) as connection:
+        connection.execute("DELETE FROM role_permission WHERE permission_id=(SELECT id FROM permission WHERE code='repair:start')")
+    assert complete(start_client,start_data['repair']).status_code==403
+    assert snapshot(database)==before
+
+
+@pytest.mark.parametrize('raw',['','null','[]','true','1','"secret-input"','{','{"status":"PENDING_ACCEPTANCE"}',
+                                  '{"completed_at":"fake"}','{"operator_id":4}','{"extra":null}'])
+def test_m3_r03_complete_requires_explicit_empty_json_body(start_client,start_data,database,raw):
+    before=snapshot(database)
+    response=start_client.post(f"/m3/work-orders/{start_data['repair']}/complete",content=raw,headers={'Content-Type':'application/json'})
+    assert response.status_code==422 and response.json()['error']=='invalid_request'
+    assert '空 JSON 对象 {}' in response.json()['message']
+    assert 'secret-input' not in response.text and 'completed_at' not in response.text
+    assert snapshot(database)==before
+
+
+@pytest.mark.parametrize('raw,expected',[('0',422),('-1',422),('1.0',422),('true',422),('１',422),('99999',404),('9223372036854775808',404)])
+def test_m3_r03_complete_invalid_and_huge_path_ids(start_client,start_data,database,raw,expected):
+    before=snapshot(database)
+    assert complete(start_client,quote(raw,safe='')).status_code==expected
+    assert snapshot(database)==before
+
+
+def test_m3_r03_can_complete_snapshot_does_not_authorize_later_write(start_client,start_data,database):
+    rows=start_client.get('/m3/work-orders/assigned').json()['items']
+    assert any(row['id']==start_data['repair'] and row['can_complete'] for row in rows)
+    before=snapshot(database)
+    with connect_database(database) as connection:
+        connection.execute("DELETE FROM role_permission WHERE permission_id=(SELECT id FROM permission WHERE code='repair:start')")
+    assert complete(start_client,start_data['repair']).status_code==403
+    assert all(not row['can_complete'] for row in start_client.get('/m3/work-orders/assigned').json()['items'])
+    assert snapshot(database)==before
+
+
+@pytest.mark.parametrize('failure',['update','ignored','commit'])
+def test_m3_r03_complete_real_update_and_commit_failures_rollback(start_client,start_data,database,failure):
+    before=snapshot(database)
+    with connect_database(database) as connection:
+        if failure=='update':
+            connection.execute("""CREATE TRIGGER fail_complete AFTER UPDATE ON repair_order BEGIN
+                UPDATE repair_order SET description='must roll back' WHERE id<>NEW.id;
+                SELECT RAISE(FAIL,'private completion failure'); END""")
+        elif failure=='ignored':
+            connection.execute('CREATE TRIGGER ignore_complete BEFORE UPDATE ON repair_order BEGIN SELECT RAISE(IGNORE); END')
+        else:
+            connection.execute('CREATE TABLE complete_commit_guard (user_id INTEGER REFERENCES app_user(id) DEFERRABLE INITIALLY DEFERRED)')
+            connection.execute('CREATE TRIGGER fail_complete_commit AFTER UPDATE ON repair_order BEGIN INSERT INTO complete_commit_guard VALUES (99999); END')
+    result=complete(start_client,start_data['repair'])
+    assert result.status_code==(409 if failure=='ignored' else 500)
+    assert str(database) not in result.text and 'private completion' not in result.text
+    assert snapshot(database)==before
 
 
 def test_m3_r03_public_page_navigation_and_asset_order(start_client,start_app,monkeypatch):

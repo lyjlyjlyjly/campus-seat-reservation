@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const categories = { ELECTRICAL: "电气故障", WATER: "给排水故障", FURNITURE: "家具故障", OTHER: "其他故障" };
-  const statuses = { REPORTED: "已报修", ASSIGNED: "已派单", IN_REPAIR: "维修中" };
+  const statuses = { REPORTED: "已报修", ASSIGNED: "已派单", IN_REPAIR: "维修中", PENDING_ACCEPTANCE: "待验收", DONE: "已完成" };
   const label = (mapping, value, fallback) => Object.prototype.hasOwnProperty.call(mapping, value) ? mapping[value] : fallback;
   const { beijingTime } = typeof module !== "undefined" && module.exports ? require("./time.js") : window.M3Time;
   const validSummary = item => item && Number.isSafeInteger(item.id) && item.id > 0 && typeof item.room_name === "string";
@@ -50,6 +50,9 @@
       field("更新时间", beijingTime(item.updated_at));
       field("派单时间", item.assigned_at == null ? "尚未派单" : beijingTime(item.assigned_at));
       field("开始维修", item.started_at == null ? "尚未开始维修" : beijingTime(item.started_at));
+      field("提交完工", item.completed_at == null ? "尚未提交完工" : beijingTime(item.completed_at));
+      field("验收时间", item.accepted_at == null ? "尚未验收" : beijingTime(item.accepted_at));
+      field("评价", item.rating == null ? "暂无评价" : `${item.rating} 星`);
       content.append(details);
       say("工单详情已加载。", "success");
     }

@@ -10,6 +10,7 @@ from app.m3.state_rules import InvalidStateTransition, validate_transition
     [
         pytest.param("REPORTED", "ASSIGNED", id="M3-R02-assign"),
         pytest.param("ASSIGNED", "IN_REPAIR", id="M3-R03-start-repair"),
+        pytest.param("IN_REPAIR", "PENDING_ACCEPTANCE", id="M3-R03-submit-completion"),
     ],
 )
 def test_m3_r02_r03_allow_adjacent_forward_transitions(current_state, target_state):
@@ -26,6 +27,10 @@ def test_m3_r02_r03_allow_adjacent_forward_transitions(current_state, target_sta
         pytest.param("REPORTED", "REPORTED", id="repeat-reported"),
         pytest.param("ASSIGNED", "ASSIGNED", id="repeat-assigned"),
         pytest.param("IN_REPAIR", "IN_REPAIR", id="repeat-in-repair"),
+        pytest.param("PENDING_ACCEPTANCE", "IN_REPAIR", id="reverse-completion"),
+        pytest.param("PENDING_ACCEPTANCE", "ASSIGNED", id="completion-back-to-assigned"),
+        pytest.param("PENDING_ACCEPTANCE", "PENDING_ACCEPTANCE", id="repeat-completion"),
+        pytest.param("PENDING_ACCEPTANCE", "REPORTED", id="completion-back-to-reported"),
     ],
 )
 def test_m3_r02_r03_reject_skip_reverse_and_repeat(current_state, target_state):
@@ -47,7 +52,7 @@ def test_m3_r02_r03_reject_skip_reverse_and_repeat(current_state, target_state):
         pytest.param("REPORTED", "assigned", id="lowercase-target"),
         pytest.param(" REPORTED", "ASSIGNED", id="leading-space"),
         pytest.param("ASSIGNED", "IN_REPAIR ", id="trailing-space"),
-        pytest.param("IN_REPAIR", "PENDING_ACCEPT", id="deferred-acceptance"),
+        pytest.param("IN_REPAIR", "PENDING_ACCEPT", id="misspelled-acceptance"),
         pytest.param("DONE", "REPORTED", id="deferred-done"),
     ],
 )

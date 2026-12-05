@@ -1,9 +1,11 @@
 from itertools import product
+import shutil
 import sqlite3
 
 import pytest
 
 from app.bootstrap import MigrationError, initialize_database
+from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
 from app.m3.repository import create_repair_order, get_repair_order
 
@@ -25,9 +27,9 @@ def order_rows(database):
 
 def test_m3_r01_empty_database_applies_real_shared_and_module_sql(tmp_path, migrations_dir):
     path = tmp_path / "empty.sqlite3"
-    assert initialize_database(path, migrations_dir=migrations_dir) == 3
+    assert initialize_database(path, migrations_dir=migrations_dir) == 4
     with connect_database(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
         assert connection.execute("SELECT COUNT(*) FROM app_user").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM room").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM repair_order").fetchone()[0] == 0
@@ -38,7 +40,7 @@ def test_m3_r01_empty_database_applies_real_shared_and_module_sql(tmp_path, migr
 
 def test_m3_r01_upgrade_and_repeat_preserve_shared_and_order_data(v1_database, migrations_dir):
     before = shared_rows(v1_database)
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 3
+    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 4
     after = shared_rows(v1_database)
     # V3 只追加授权行；升级前已有的共享数据必须仍是各自表的前缀。
     for table, rows in before.items():
@@ -50,7 +52,7 @@ def test_m3_r01_upgrade_and_repeat_preserve_shared_and_order_data(v1_database, m
     )
     saved = get_repair_order(v1_database, order_id)
     for _ in range(2):
-        assert initialize_database(v1_database, migrations_dir=migrations_dir) == 3
+        assert initialize_database(v1_database, migrations_dir=migrations_dir) == 4
         assert shared_rows(v1_database) == after
         assert get_repair_order(v1_database, order_id) == saved
         assert len(order_rows(v1_database)) == 1
@@ -83,6 +85,116 @@ def test_m3_r01_formal_repair_permissions_map_to_fixed_roles(database):
     ]
 
 
+def _completion_row(status, **overrides):
+    base = {}
+    if status != "REPORTED":
+        base.update(assigned_to=2, assigned_by=1, assigned_at="2026-11-12T04:00:00Z")
+    if status in ("IN_REPAIR", "PENDING_ACCEPTANCE", "DONE"):
+        base["started_at"] = "2026-11-12T05:00:00Z"
+    if status in ("PENDING_ACCEPTANCE", "DONE"):
+        base["completed_at"] = "2026-11-12T06:00:00Z"
+    if status == "DONE":
+        base["accepted_at"] = "2026-11-12T07:00:00Z"
+    base.update(overrides)
+    return base
+
+
+@pytest.mark.parametrize(
+    "status,extra",
+    [
+        pytest.param("PENDING_ACCEPTANCE", {}, id="M3-R03-completion"),
+        pytest.param("DONE", {}, id="M3-R05-accepted-without-rating"),
+        pytest.param("DONE", {"rating": 5}, id="M3-R05-accepted-with-rating"),
+    ],
+)
+def test_m3_r03_r05_completion_and_acceptance_columns_accept_valid_combinations(
+    database, insert_order, status, extra
+):
+    values = _completion_row(status, **extra)
+    with connect_database(database) as connection:
+        order_id = insert_order(connection, status=status, **values)
+    saved = get_repair_order(database, order_id)
+    assert saved["status"] == status
+    for field, value in values.items():
+        assert saved[field] == value
+    assert saved["rating"] == extra.get("rating")
+
+
+@pytest.mark.parametrize(
+    "status,overrides",
+    [
+        pytest.param("PENDING_ACCEPTANCE", {"completed_at": None}, id="completion-without-time"),
+        pytest.param("PENDING_ACCEPTANCE", {"accepted_at": "2026-11-12T07:00:00Z"}, id="completion-accepted-early"),
+        pytest.param("PENDING_ACCEPTANCE", {"rating": 5}, id="completion-rated-early"),
+        pytest.param("DONE", {"accepted_at": None}, id="done-without-acceptance"),
+        pytest.param("DONE", {"rating": 0}, id="rating-zero"),
+        pytest.param("DONE", {"rating": 6}, id="rating-six"),
+        # 整数列的类型亲和会把 '5' 存为 5，数据库无法区分；API 由严格模型拦截。
+        pytest.param("DONE", {"rating": 2.5}, id="rating-fraction"),
+        pytest.param("IN_REPAIR", {"completed_at": "2026-11-12T06:00:00Z"}, id="repair-completed-early"),
+        pytest.param("REPORTED", {"accepted_at": "2026-11-12T07:00:00Z"}, id="reported-accepted"),
+    ],
+)
+def test_m3_r03_r05_invalid_completion_combinations_rejected(database, insert_order, status, overrides):
+    values = _completion_row(status, **overrides)
+    with pytest.raises(sqlite3.IntegrityError):
+        with connect_database(database) as connection:
+            insert_order(connection, status=status, **values)
+    assert order_rows(database) == []
+
+
+def test_m3_r03_v4_upgrade_preserves_existing_orders_and_adds_nullable_completion_fields(
+    tmp_path, migrations_dir
+):
+    old = tmp_path / "v3_only"
+    old.mkdir()
+    source = PROJECT_ROOT / "database" / "migrations"
+    for name in (
+        "V1__init.sql", "V2__m3_repair_order.sql", "V3__m3_repair_permissions.sql",
+    ):
+        shutil.copyfile(source / name, old / name)
+    database = tmp_path / "upgrade.sqlite3"
+    assert initialize_database(database, migrations_dir=old) == 3
+    with connect_database(database) as connection:
+        connection.execute(
+            "INSERT INTO app_user (id, username, password_hash, display_name)"
+            " VALUES (1, 'legacy_user', 'not-a-login-fixture', '旧报修人')"
+        )
+        connection.execute(
+            "INSERT INTO room (id, name, capacity, is_active) VALUES (10, '旧教室', 30, 1)"
+        )
+        connection.execute(
+            """INSERT INTO repair_order (
+                id, reporter_id, room_id, fault_type, description, status,
+                assigned_to, assigned_by, assigned_at, started_at, created_at, updated_at
+            ) VALUES (1, 1, 10, 'WATER', '既有工单', 'IN_REPAIR',
+                      1, 1, '2026-11-12T04:00:00Z', '2026-11-12T05:00:00Z',
+                      '2026-11-12T03:00:00Z', '2026-11-12T05:00:00Z')"""
+        )
+    assert initialize_database(database, migrations_dir=migrations_dir) == 4
+    saved = get_repair_order(database, 1)
+    assert saved == {
+        "id": 1, "reporter_id": 1, "room_id": 10, "fault_type": "WATER",
+        "description": "既有工单", "status": "IN_REPAIR", "assigned_to": 1,
+        "assigned_by": 1, "assigned_at": "2026-11-12T04:00:00Z",
+        "started_at": "2026-11-12T05:00:00Z", "completed_at": None,
+        "accepted_at": None, "rating": None,
+        "created_at": "2026-11-12T03:00:00Z", "updated_at": "2026-11-12T05:00:00Z",
+    }
+    with connect_database(database) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        indexes = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='repair_order'"
+            " ORDER BY name"
+        ).fetchall()
+    assert [row[0] for row in indexes] == [
+        "repair_order_assignee_status", "repair_order_reporter_created",
+        "repair_order_status_created",
+    ]
+    assert initialize_database(database, migrations_dir=migrations_dir) == 4
+    assert get_repair_order(database, 1) == saved
+
+
 @pytest.mark.parametrize("field", ["reporter_id", "room_id", "assigned_to", "assigned_by"])
 def test_m3_r01_all_user_and_room_foreign_keys_are_enforced(database, insert_order, field):
     values = {"status": "IN_REPAIR", "assigned_to": 2, "assigned_by": 1,
@@ -101,7 +213,7 @@ def test_m3_r01_all_user_and_room_foreign_keys_are_enforced(database, insert_ord
         ("description", ""), ("description", " \t\n\u3000"),
         ("description", "中" * 1001), ("description", "a\x00" + "中" * 1001),
         ("description", " 未规范化 "), ("description", b"bytes"), ("description", None),
-        ("status", "DONE"), ("status", None),
+        ("status", "PENDING_ACCEPT"), ("status", None),
         ("reporter_id", None), ("room_id", None),
         ("created_at", None), ("updated_at", None),
     ],

@@ -2,7 +2,7 @@
 (() => {
   const {beijingTime} = typeof module !== "undefined" && module.exports ? require("./time.js") : window.M3Time;
   const categories = {ELECTRICAL:"电气故障", WATER:"给排水故障", FURNITURE:"家具故障", OTHER:"其他故障"};
-  const states = {ASSIGNED:"已派单", IN_REPAIR:"维修中"};
+  const states = {ASSIGNED:"已派单", IN_REPAIR:"维修中", PENDING_ACCEPTANCE:"待验收"};
   const label = (map, key) => Object.prototype.hasOwnProperty.call(map,key) ? map[key] : "未知";
   const validId = id => Number.isSafeInteger(id) && id > 0;
 
@@ -35,12 +35,16 @@
         const row=element("li");
         row.append(element("h2",`#${item.id} · ${item.room_name}`));
         row.append(element("p",`${label(categories,item.fault_type)} · ${label(states,item.status)}`));
-        for(const [field,name] of [["created_at","创建"],["assigned_at","派单"],["started_at","开始"],["updated_at","更新"]])
+        for(const [field,name] of [["created_at","创建"],["assigned_at","派单"],["started_at","开始"],["completed_at","完工"],["updated_at","更新"]])
           row.append(element("p",`${name}：${beijingTime(item[field])}`));
         const detail=element("a","查看详情"); detail.href=`/m3/orders/${item.id}`; row.append(detail);
         if(item.status==="ASSIGNED" && item.can_start) {
           const button=element("button",`开始维修 #${item.id}`); button.type="button";
           button.addEventListener("click",()=>start(item.id)); buttons.push([button,item.id]); row.append(button);
+        }
+        if(item.status==="IN_REPAIR" && item.can_complete) {
+          const button=element("button",`提交完工 #${item.id}`); button.type="button";
+          button.addEventListener("click",()=>complete(item.id)); buttons.push([button,item.id]); row.append(button);
         }
         list.append(row);
       }
@@ -57,15 +61,16 @@
         if(!response.ok) { error(response,data); return; }
         if(!Array.isArray(data?.items) || data.total!==data.items.length || !data.items.every(item=>
           validId(item.id) && typeof item.room_name==="string" && typeof item.can_start==="boolean" &&
-          ["ASSIGNED","IN_REPAIR"].includes(item.status) && (!status.value || item.status===status.value))) throw new Error("Invalid list");
+          typeof item.can_complete==="boolean" &&
+          ["ASSIGNED","IN_REPAIR","PENDING_ACCEPTANCE"].includes(item.status) && (!status.value || item.status===status.value))) throw new Error("Invalid list");
         items=data.items; render();
         if(!keepMessage) say(uncertain.size ? "已重新查询，请根据当前状态核实上次操作；本页不会重复发送结果不明的请求。" : "本人受理工单已加载。");
       } catch(_) { clearPrivate(); say("无法加载工单，请检查网络后重新查询。","error"); }
       finally { loading=false; sync(); }
     }
-    function unknown(id) {
+    function unknown(id, action) {
       uncertain.add(id);
-      say(`工单 #${id} 的开始结果不明，可能已提交。请重新查询核实；本页不会重发，也不认定成功或失败。`,"error");
+      say(`工单 #${id} 的${action}结果不明，可能已提交。请重新查询核实；本页不会重发，也不认定成功或失败。`,"error");
     }
     async function start(id) {
       if(pending||loading||uncertain.has(id)||!items.some(item=>item.id===id && item.status==="ASSIGNED" && item.can_start)) return;
@@ -83,8 +88,28 @@
           else if(response.status===404) await load(true);
         } else if(response.status===503 && ["database_busy","auth_unavailable","schema_unavailable","storage_unavailable","dependency_unavailable"].includes(data?.error)) {
           error(response,data);
-        } else unknown(id);
-      } catch(_) { unknown(id); }
+        } else unknown(id,"开始维修");
+      } catch(_) { unknown(id,"开始维修"); }
+      finally { pending=false; sync(); }
+    }
+    async function complete(id) {
+      if(pending||loading||uncertain.has(id)||!items.some(item=>item.id===id && item.status==="IN_REPAIR" && item.can_complete)) return;
+      pending=true; login.hidden=true; sync(); say(`正在提交完工 #${id}，请勿重复操作…`);
+      try {
+        const response=await fetcher(`/m3/work-orders/${id}/complete`,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});
+        const data=await response.json();
+        if(response.status===200 && data?.id===id && data.status==="PENDING_ACCEPTANCE" && typeof data.completed_at==="string" && data.completed_at===data.updated_at) {
+          items=items.map(item=>item.id===id ? {...item,status:data.status,completed_at:data.completed_at,updated_at:data.updated_at,can_start:false,can_complete:false} : item)
+            .filter(item=>!status.value || item.status===status.value);
+          render(); say(`工单 #${id} 已提交完工，等待报修人验收；完工时间：${beijingTime(data.completed_at)}`,"success");
+        } else if(!response.ok && response.status<500 && typeof data?.error==="string" && typeof data.message==="string") {
+          error(response,data);
+          if(response.status===409) { say("工单状态已变化，请核对重新查询的当前状态。","error"); await load(true); }
+          else if(response.status===404) await load(true);
+        } else if(response.status===503 && ["database_busy","auth_unavailable","schema_unavailable","storage_unavailable","dependency_unavailable"].includes(data?.error)) {
+          error(response,data);
+        } else unknown(id,"提交完工");
+      } catch(_) { unknown(id,"提交完工"); }
       finally { pending=false; sync(); }
     }
     reload.addEventListener("click",()=>load()); status.addEventListener("change",()=>load());
