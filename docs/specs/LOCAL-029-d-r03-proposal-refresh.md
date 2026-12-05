@@ -33,6 +33,6 @@
 
 ## 验证计划与实际结果
 
-本次为文档修订，不在本地运行 pytest 或业务测试。`git diff --cached --check`、`git diff --check origin/main...HEAD` 和 `python scripts/check_git_policy.py --base origin/main --head HEAD` 均已通过。PR CI 将在创建后记录。
+本次为文档修订，不在本地运行 pytest 或业务测试。`git diff --cached --check`、`git diff --check origin/main...HEAD`、`python scripts/check_git_policy.py --base origin/main --head HEAD` 与实际 pre-push 门禁均已通过。
 
-当前 PR CI 与跨组 review 尚待实际发生；不会把提案合入、自动检查或 Agent 自查记为契约批准。
+PR #47 初始内容 head `ea97c2b` 的 GitHub CI runs `47510389808`、`47510411948` 均通过。后续仅为记录这两项结果而新增的提交会触发新一轮 CI；以 PR 当前 head 的检查为准。跨组 review 仍待实际发生，提案合入、自动检查和 Agent 自查都不代表契约获批。
