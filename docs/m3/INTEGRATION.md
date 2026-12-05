@@ -1,5 +1,7 @@
 # M3 整合交接（唯一维护入口）
 
+2026-12-05 LOCAL-033 G3 候选分支新增：D-R03 V7 在 V1–V6 后新增 building、department、seat 表，并向现有 room 增加楼宇、类型与院系字段；显式种子可重复创建虚构楼宇、院系及 36 个演示座位。空间 CRUD API 与 M1 只读 adapter 定义在 G3 模块中，`app.main` 装配待独立 infra PR。M1 的院系过滤尚未接入。详见 [LOCAL-033](../specs/LOCAL-033-d-r03-space-master-data.md)。
+
 2026-12-05 LOCAL-023 更新：开放报修人对本人待验收工单的验收与驳回。`POST /m3/work-orders/{order_id}/accept` 接受可选 `rating`（严格 1–5 整数，省略或 null 表示不评价），状态 `PENDING_ACCEPTANCE → DONE`；`POST /m3/work-orders/{order_id}/reject` 必须为空 JSON `{}`，状态退回 `IN_REPAIR` 并清空完工/验收/评价字段。两动作都要求 ACTIVE、`repair:report` 且事务内确认当前用户为报修人；详情新增只读 `can_accept`/`can_reject`，详情页据此显示验收控件。无需新迁移。真实账号与浏览器验收仍待执行。详见 [LOCAL-023](../specs/LOCAL-023-m3-acceptance.md)。
 
 2026-12-05 LOCAL-022 更新：新增 `database/migrations/V4__m3_repair_completion.sql`，重建 `repair_order` 以加入 `PENDING_ACCEPTANCE`、`DONE` 状态及 `completed_at`、`accepted_at`、`rating` 列；实际受理人可经 `POST /m3/work-orders/{order_id}/complete` 把 `IN_REPAIR` 提交为 `PENDING_ACCEPTANCE`，完整迁移链版本为 4。报修人验收、退回与评价接口尚未开放，`DONE` 仅作 schema 预留。详见 [LOCAL-022](../specs/LOCAL-022-m3-completion.md)。
@@ -19,7 +21,7 @@ LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线�
 ## 当前能力与边界
 
 - **M3 已发布模块代码覆盖房间创建、本人查询、手动派单、本人受理、开始维修、提交完工、报修人验收/驳回评价及正式工单迁移；LOCAL-018 增加维修开始前重新指派，LOCAL-022 增加维修中→待验收，LOCAL-023 增加待验收→完成/维修中。** 模块代码合入和 CI 成功不等于真实账号流程、浏览器或公共契约已验收。
-- 完整迁移链会把新库初始化到 `schema_version=6`，创建 `repair_order` 并由 V3 初始化五项 `repair:*` 权限，V4 重建工单表加入完工/验收列与待验收、完成状态，V5 创建 M1 预约、开放时段和维修占用表，V6 创建 M1 整教室占用表。迁移测试使用完整正式迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
+- 完整迁移链会把新库初始化到 `schema_version=7`，创建 `repair_order` 并由 V3 初始化五项 `repair:*` 权限，V4 重建工单表加入完工/验收列与待验收、完成状态，V5 创建 M1 预约、开放时段和维修占用表，V6 创建 M1 整教室占用表，V7 创建 D-R03 空间目录。迁移测试使用完整正式迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
 - G2 的 `current_user`、会话路由及登录页面已随 PR #28 合入；V3 已提供正式 repair 权限映射，真实账号端到端验收仍待完成。
 - 状态规则与报修文本规范化已分别随 PR #29、#30 接入派单/开始维修和报修模型；相关模块验证记录见 [LOCAL-014](../specs/LOCAL-014-m3-state-rule-integration.md) 与 [LOCAL-015](../specs/LOCAL-015-m3-report-text-normalizer.md)。
 - 维修中工单可由实际受理人提交为待验收（LOCAL-022）；报修人可验收通过（可选 1–5 星评价）或驳回返修（LOCAL-023），`DONE` 已可达。座位报修、超时升级及 M3→M1 写回仍未实现；维修开始前的重新指派由 LOCAL-018 单独交付。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。

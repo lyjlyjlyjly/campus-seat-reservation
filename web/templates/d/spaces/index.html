@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>空间主数据管理</title>
+  <link rel="stylesheet" href="/assets/d/spaces/spaces.css">
+</head>
+<body>
+  <main class="spaces-shell">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">D-R03 · 空间主数据</p>
+        <h1>空间目录</h1>
+        <p class="subtitle">维护楼宇、院系、房间和座位。停用会保留记录及历史引用。</p>
+      </div>
+      <a class="home-link" href="/">返回首页</a>
+    </header>
+
+    <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+
+    <section class="workspace" aria-label="空间数据管理">
+      <aside class="sidebar">
+        <h2>数据类别</h2>
+        <button class="resource-button is-active" data-resource="buildings" type="button">楼宇</button>
+        <button class="resource-button" data-resource="departments" type="button">院系</button>
+        <button class="resource-button" data-resource="rooms" type="button">房间</button>
+        <button class="resource-button" data-resource="seats" type="button">座位</button>
+      </aside>
+
+      <section class="content-panel">
+        <div class="panel-heading">
+          <div>
+            <h2 id="resource-title">楼宇</h2>
+            <p id="resource-description">登记楼宇并为房间指定归属。</p>
+          </div>
+          <button id="new-record" class="primary-button" type="button">新增</button>
+        </div>
+
+        <form id="record-form" class="record-form" hidden>
+          <h3 id="form-title">新增记录</h3>
+          <div id="form-fields" class="form-fields"></div>
+          <div class="form-actions">
+            <button class="primary-button" type="submit">保存</button>
+            <button id="cancel-edit" class="secondary-button" type="button">取消</button>
+          </div>
+        </form>
+
+        <div class="table-wrap">
+          <table>
+            <thead id="table-head"></thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+  <script src="/assets/d/spaces/spaces.js" defer></script>
+</body>
+</html>
