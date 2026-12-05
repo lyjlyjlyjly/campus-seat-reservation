@@ -33,6 +33,6 @@
 
 ## 验证计划与实际结果
 
-本次为文档修订，不运行 pytest 或业务测试。完成后检查差异与空白错误，并由 PR CI 执行仓库既有检查；CI 结果以实际运行记录为准。
+本次为文档修订，不在本地运行 pytest 或业务测试。`git diff --cached --check`、`git diff --check origin/main...HEAD` 和 `python scripts/check_git_policy.py --base origin/main --head HEAD` 均已通过。PR CI 将在创建后记录。
 
-当前尚未更新或验证；PR 创建后填写实际提交、CI 与 review 状态，不预填通过记录。
+当前 PR CI 与跨组 review 尚待实际发生；不会把提案合入、自动检查或 Agent 自查记为契约批准。
