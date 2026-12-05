@@ -1,6 +1,6 @@
 # LOCAL-030：为 M2-R04 提供 systemd 周期调度
 
-日期：2026-12-05。状态：实现完成，PR #48 已创建，待最新 head CI、人工评审与真实主机验收。任务：M2-R04 的周期调度部署模板。无外部 Issue。用户已授权按组件补完剩余需求并分别创建 PR；[LOCAL-025](LOCAL-025-m2-approval-timeout.md) 的幂等单次命令已实现，任务书与计划书均要求可配置超时和 systemd 单机部署。
+日期：2026-12-05。状态：实现完成，PR #48 已创建，初始实现 head CI 通过；人工评审与真实主机验收待完成。任务：M2-R04 的周期调度部署模板。无外部 Issue。用户已授权按组件补完剩余需求并分别创建 PR；[LOCAL-025](LOCAL-025-m2-approval-timeout.md) 的幂等单次命令已实现，任务书与计划书均要求可配置超时和 systemd 单机部署。
 
 ## 范围与约束
 
@@ -58,4 +58,5 @@
 - 本地 pytest：未运行；本批仅新增 systemd unit 与部署说明，没有改业务逻辑。
 - `systemd-analyze verify` 与真实 service 启动：未运行；当前工作区为 Windows，且项目尚未提供目标 Linux 主机、安装路径、服务账号和获准的 N 小时配置。
 - pre-push 门禁：通过。
-- PR #48 最新 head CI 与人工评审待完成；部署验收仍待 Linux 目标环境。
+- PR #48 初始实现 head `109ff3b` 的 GitHub CI runs `47511456626`、`47511461755`：均通过。该 CI 不执行 systemd unit 解析或服务启动。
+- 人工评审待完成；部署验收仍待 Linux 目标环境。后续仅记录 CI 的文档提交会触发新一轮检查。
