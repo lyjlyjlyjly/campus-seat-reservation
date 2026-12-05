@@ -41,4 +41,4 @@
 
 迁移上线前仍需 G1/G3 schema 评审；D-R03 座位适配器和 M3 回写契约未包含在本任务内，因此不能据此宣称 M1 可预约 API 已在默认应用中可用。
 
-2026-12-05 PR 分支重建：将原候选提交 `56e1034` cherry-pick 到以 `3dc66e5` 为基线的 `m3/local-026-m1-reservation-migration-repair`，新提交为 `284869f`；V5 SQL blob 保持一致。本节前述 pytest 结果来自原候选分支，本次重建后未在本机重跑；PR CI 将覆盖最新整合基线。
+2026-12-05 PR 分支重建：将原候选提交 `56e1034` cherry-pick 到以 `3dc66e5` 为基线的 `m3/local-026-m1-reservation-migration-repair`，新提交为 `284869f`；V5 SQL blob 保持一致。本节前述 pytest 结果来自原候选分支，本次重建后未在本机重跑。PR [#46](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/46) 初始 head `f4966f1` 的 push 与 PR CI 均通过；记录更新后的最新 head 状态以 PR 检查页为准。G1/G3 schema 评审及迁移顺序确认仍待完成。
