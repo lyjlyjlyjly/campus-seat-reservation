@@ -10,6 +10,8 @@ from typing import Optional
 from app.common.db import connect_database
 
 STATUS_PENDING = "PENDING_L1"
+WITHDRAWABLE_STATUSES = ("PENDING_L1", "PENDING_L2")
+STATUS_CANCELLED = "CANCELLED"
 STATUS_APPROVED = "APPROVED"
 STATUS_REJECTED = "REJECTED"
 # 占用教室时段的状态；REJECTED/CANCELLED/REVOKED 不占用。
@@ -180,6 +182,38 @@ def decide_application(
         )
         if cursor.rowcount != 1:  # 并发下被别人抢先处理
             raise ApplicationRejected(409, "conflict", "该申请已被处理，请刷新后重试")
+        updated = connection.execute(
+            _APPLICATION_SQL + " WHERE a.id = ?", (application_id,)
+        ).fetchone()
+    return _serialize(updated)
+
+
+def cancel_application(database_path, *, application_id: int, applicant_id: int) -> dict:
+    """申请人仅能撤销仍待审批的本人申请。"""
+    with connect_database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT id, applicant_id, status FROM room_application WHERE id = ?",
+            (application_id,),
+        ).fetchone()
+        if row is None:
+            raise ApplicationRejected(404, "not_found", "申请不存在")
+        if row["applicant_id"] != applicant_id:
+            raise ApplicationRejected(403, "forbidden", "只能撤销自己提交的申请")
+        if row["status"] not in WITHDRAWABLE_STATUSES:
+            raise ApplicationRejected(409, "conflict", "当前状态不能撤销该申请")
+
+        placeholders = ", ".join("?" for _ in WITHDRAWABLE_STATUSES)
+        cursor = connection.execute(
+            f"""
+            UPDATE room_application
+            SET status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+            WHERE id = ? AND applicant_id = ? AND status IN ({placeholders})
+            """,
+            (STATUS_CANCELLED, application_id, applicant_id, *WITHDRAWABLE_STATUSES),
+        )
+        if cursor.rowcount != 1:
+            raise ApplicationRejected(409, "conflict", "申请状态已变化，请刷新后重试")
         updated = connection.execute(
             _APPLICATION_SQL + " WHERE a.id = ?", (application_id,)
         ).fetchone()
