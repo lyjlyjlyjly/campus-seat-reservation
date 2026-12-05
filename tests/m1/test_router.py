@@ -81,6 +81,23 @@ def test_m1_booking_page_and_javascript_are_served(client):
     assert client.get(parser.source).status_code == 200
 
 
+def test_m1_booking_page_serves_time_selectors_and_seat_grid_assets(client):
+    page = client.get("/m1/booking")
+    assert page.status_code == 200
+    for marker in (
+        'id="booking-date"',
+        'id="start-hour"',
+        'id="duration-hours"',
+        'id="seat-legend"',
+        'class="seat-grid"',
+    ):
+        assert marker in page.text
+    assert 'type="datetime-local"' not in page.text
+    css = client.get("/assets/m1/booking.css")
+    assert css.status_code == 200
+    assert ".seat-grid" in css.text and ".seat-card" in css.text
+
+
 def test_m1_r03_and_r08_http_booking_lifecycle(client, booking_database):
     from datetime import datetime, timedelta, timezone
     from app.m1.router import current_user_id

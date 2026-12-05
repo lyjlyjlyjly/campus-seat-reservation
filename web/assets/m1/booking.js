@@ -3,6 +3,11 @@
 const byId = id => document.getElementById(id);
 const search = byId("search");
 const room = byId("room");
+const bookingDate = byId("booking-date");
+const startHour = byId("start-hour");
+const durationHours = byId("duration-hours");
+const timePreview = byId("time-preview");
+const roomStage = byId("room-stage");
 const seats = byId("seats");
 const historyList = byId("history");
 const confirmation = byId("confirmation");
@@ -11,9 +16,91 @@ let checkInReservation = null;
 const format = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "short",
 });
-const seatStatuses = { AVAILABLE: "可预约", RESERVED: "已预约", MAINTENANCE: "维修中", UNAVAILABLE: "暂不可约" };
-const statuses = { BOOKED: "已预约", CANCELLED: "已取消", CHECKED_IN: "已签到", NO_SHOW: "未签到" };
+const seatStatuses = {
+  AVAILABLE: "可预约",
+  RESERVED: "已预约",
+  MAINTENANCE: "维修中",
+  UNAVAILABLE: "暂不可约",
+};
+const statuses = {
+  BOOKED: "已预约",
+  CANCELLED: "已取消",
+  CHECKED_IN: "已签到",
+  NO_SHOW: "未签到",
+};
 let selectedSeat = null;
+let selectedSeatLabel = "";
+
+function pad2(value) {
+  return String(value).padStart(2, "0");
+}
+
+function beijingParts(epochMs) {
+  const shifted = new Date(epochMs + 8 * 3600 * 1000);
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+    hour: shifted.getUTCHours(),
+  };
+}
+
+function formatDateParts(parts) {
+  return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
+}
+
+function initTimeSelectors() {
+  for (let hour = 0; hour < 24; hour += 1) {
+    startHour.add(new Option(`${pad2(hour)}:00`, String(hour)));
+  }
+  const nowParts = beijingParts(Date.now());
+  bookingDate.min = formatDateParts(nowParts);
+
+  // Default to the next future Beijing whole hour, duration 2 hours.
+  const nextWholeHourUtcMs =
+    Date.UTC(nowParts.year, nowParts.month - 1, nowParts.day, nowParts.hour - 8) + 3600 * 1000;
+  const defaultParts = beijingParts(nextWholeHourUtcMs);
+  bookingDate.value = formatDateParts(defaultParts);
+  startHour.value = String(defaultParts.hour);
+  durationHours.value = "2";
+  updateTimePreview();
+}
+
+function computeInterval() {
+  if (!bookingDate.value) return null;
+  const [year, month, day] = bookingDate.value.split("-").map(Number);
+  const hour = Number(startHour.value);
+  const hours = Number(durationHours.value);
+  if (!year || !month || !day || Number.isNaN(hour) || Number.isNaN(hours)) return null;
+
+  const startUtcMs = Date.UTC(year, month - 1, day, hour - 8);
+  const endUtcMs = startUtcMs + hours * 3600 * 1000;
+  const startParts = beijingParts(startUtcMs);
+  const endParts = beijingParts(endUtcMs);
+  const startDateText = formatDateParts(startParts);
+  const endDateText = formatDateParts(endParts);
+  const startHourText = `${pad2(startParts.hour)}:00`;
+  const endHourText = `${pad2(endParts.hour)}:00`;
+  const sameDay = startDateText === endDateText;
+
+  return {
+    start_at: `${startDateText}T${startHourText}:00+08:00`,
+    end_at: `${endDateText}T${endHourText}:00+08:00`,
+    display: sameDay
+      ? `${startDateText} ${startHourText} 至 ${endHourText}`
+      : `${startDateText} ${startHourText} 至 ${endDateText} ${endHourText}`,
+  };
+}
+
+function times() {
+  const interval = computeInterval();
+  return interval ? { start_at: interval.start_at, end_at: interval.end_at } : { start_at: "", end_at: "" };
+}
+
+function updateTimePreview() {
+  const interval = computeInterval();
+  timePreview.textContent = interval ? `已选时段：北京时间 ${interval.display}` : "";
+}
 
 function extractErrorMessage(data, fallback, status) {
   if (data && typeof data === "object") {
@@ -71,41 +158,68 @@ function addAction(item, label, handler) {
   item.append(" ", button);
 }
 
-function times() {
-  return {
-    start_at: `${byId("start").value}:00+08:00`,
-    end_at: `${byId("end").value}:00+08:00`,
-  };
+function clearSeatSelection() {
+  selectedSeat = null;
+  selectedSeatLabel = "";
+  for (const card of seats.querySelectorAll(".seat-card.is-selected")) {
+    card.classList.remove("is-selected");
+    card.setAttribute("aria-pressed", "false");
+  }
 }
 
-function selectSeat(id) {
+function selectSeat(id, label = "", cardButton = null) {
+  clearSeatSelection();
   selectedSeat = id;
+  selectedSeatLabel = label || String(id);
+  if (cardButton) {
+    cardButton.classList.add("is-selected");
+    cardButton.setAttribute("aria-pressed", "true");
+  }
   refreshSummary();
   confirmation.hidden = false;
-  byId("start").focus();
+  confirmation.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 function refreshSummary() {
-  byId("summary").textContent =
-    `座位 ${selectedSeat}，北京时间 ${byId("start").value} 至 ${byId("end").value}`;
+  const interval = computeInterval();
+  const seatTitle = selectedSeatLabel && selectedSeatLabel !== String(selectedSeat)
+    ? `座位 ${selectedSeatLabel}（编号 ${selectedSeat}）`
+    : `座位 ${selectedSeat}`;
+  const rangeText = interval ? interval.display : "请选择有效日期与整点";
+  byId("summary").textContent = `${seatTitle}，北京时间 ${rangeText}`;
+}
+
+function clearSeatGrid() {
+  seats.replaceChildren();
+  roomStage.hidden = true;
 }
 
 room.addEventListener("change", () => {
   const option = room.selectedOptions[0];
   byId("repair-link").href = option
     ? `/m1/repair?${new URLSearchParams({ room_id: option.value })}` : "/m1/repair";
-  byId("capacity").textContent = option ? `房间容量：${option.dataset.capacity}` : "";
+  byId("capacity").textContent = option ? `房间容量：${option.dataset.capacity} 座` : "";
 });
 
 search.addEventListener("input", event => {
-  seats.replaceChildren();
-  if (event.target === room || event.target === byId("power-only")) confirmation.hidden = true;
+  updateTimePreview();
+  clearSeatGrid();
+  if (event.target === room || event.target === byId("power-only")) {
+    clearSeatSelection();
+    confirmation.hidden = true;
+  }
+  if (!confirmation.hidden) refreshSummary();
+});
+
+search.addEventListener("change", () => {
+  updateTimePreview();
   if (!confirmation.hidden) refreshSummary();
 });
 
 search.addEventListener("submit", event => {
   event.preventDefault();
-  seats.replaceChildren();
+  clearSeatGrid();
+  clearSeatSelection();
   confirmation.hidden = true;
   update(event.submitter, byId("search-status"), async () => {
     const roomId = room.value;
@@ -117,36 +231,63 @@ search.addEventListener("submit", event => {
         times().end_at !== values.end_at || byId("power-only").checked !== powerOnly) {
       return "搜索条件已更新，请重新查询。";
     }
+    roomStage.hidden = results.length === 0;
     for (const seat of results) {
       const item = document.createElement("li");
       item.dataset.status = seat.status;
-      const location = seat.location ? ` · ${seat.location}` : "";
-      item.textContent = `${seat.label}${location} · ${seat.has_power ? "有插座" : "无插座"} · ${seatStatuses[seat.status]}`;
+
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "seat-card";
+      card.disabled = seat.status !== "AVAILABLE";
+      card.setAttribute("aria-pressed", "false");
+
+      const labelEl = document.createElement("span");
+      labelEl.className = "seat-label";
+      labelEl.textContent = seat.has_power ? `${seat.label} ⚡` : seat.label;
+
+      const metaEl = document.createElement("span");
+      metaEl.className = "seat-meta";
+      const locationText = seat.location || "常规区域";
+      metaEl.textContent = `${locationText} · ${seat.has_power ? "有插座" : "无插座"}`;
+
+      const badgeEl = document.createElement("span");
+      badgeEl.className = "seat-badge";
+      badgeEl.textContent = seatStatuses[seat.status] ?? seat.status;
+
+      card.append(labelEl, metaEl, badgeEl);
       if (seat.status === "AVAILABLE") {
-        addAction(item, "选择", () => selectSeat(seat.id));
+        card.addEventListener("click", () => selectSeat(seat.id, seat.label, card));
       }
+      item.append(card);
       seats.append(item);
     }
     const available = results.filter(seat => seat.status === "AVAILABLE").length;
-    return results.length ? `共 ${results.length} 个座位，${available} 个可预约。` : "没有符合条件的座位。";
+    return results.length
+      ? `共 ${results.length} 个座位，${available} 个可预约。点击绿色座位卡片即可选座。`
+      : "没有符合条件的座位。";
   });
 });
 
 confirmation.addEventListener("submit", event => {
   event.preventDefault();
-  if (!byId("start").reportValidity() || !byId("end").reportValidity()) return;
+  if (!bookingDate.reportValidity()) return;
   const payload = { seat_id: selectedSeat, ...times() };
   update(event.submitter, byId("booking-status"), async () => {
     const booking = await request("/reservations", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
     });
     confirmation.hidden = true;
-    seats.replaceChildren();
+    clearSeatSelection();
+    clearSeatGrid();
     return `预约成功，编号 ${booking.id}。可在「我的预约」查询。`;
   }, true);
 });
 
-byId("dismiss").addEventListener("click", () => { confirmation.hidden = true; });
+byId("dismiss").addEventListener("click", () => {
+  clearSeatSelection();
+  confirmation.hidden = true;
+});
 
 function describe(record) {
   return `预约 ${record.id} · 座位 ${record.seat_id} · ${format.format(new Date(record.start_at))} 至 ${format.format(new Date(record.end_at))} · ${statuses[record.status] ?? record.status}`;
@@ -213,16 +354,15 @@ async function loadHistory() {
       const path = `/reservations/${record.id}`;
       const [detail, events] = await Promise.all([request(path), request(`${path}/history`)]);
       for (const entry of events) {
-        const item = document.createElement("li");
-        item.textContent = `${format.format(new Date(entry.changed_at))} · ${statuses[entry.status]} · ${entry.source_module} 预约 ${entry.source_id}`;
-        history.append(item);
+        const entryItem = document.createElement("li");
+        entryItem.textContent = `${format.format(new Date(entry.changed_at))} · ${statuses[entry.status]} · ${entry.source_module} 预约 ${entry.source_id}`;
+        history.append(entryItem);
       }
       return describe(detail);
     }));
     addAction(item, "再约此座位", () => {
-      byId("start").value = "";
-      byId("end").value = "";
       selectSeat(record.seat_id);
+      bookingDate.focus();
     });
     const start = Date.parse(record.start_at);
     const now = Date.now();
@@ -258,7 +398,9 @@ byId("refresh").addEventListener("click", event => {
   void loadReminders();
 });
 
-update(search.querySelector("button"), byId("search-status"), async () => {
+initTimeSelectors();
+
+update(search.querySelector('button[type="submit"]'), byId("search-status"), async () => {
   const rooms = await request("/rooms");
   byId("check-in-room").add(new Option("请选择教室", ""));
   for (const entry of rooms) {
