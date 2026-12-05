@@ -1,7 +1,7 @@
-"""M2 路由：整教室申请与一级审批（M2-R01、M2-R02、M2-R03 部分）。
+"""M2 路由：整教室申请、一级审批与申请人撤销（M2-R01–R05 部分）。
 
 权限口径：提交申请需要 `room:apply`（teacher、org_leader），审批需要 `room:approve`
-（approver、admin）。本轮不做二级审批、撤销与 M2→M1 座位占用，见 G2-LOCAL-002。
+（approver、admin）。申请人只能撤销待审申请；本轮不做二级审批或 M2→M1 座位占用。
 """
 
 from typing import Optional
@@ -140,6 +140,27 @@ def get_application(
     if item["applicant"]["id"] != user.id and not user.can(APPROVE_PERMISSION):
         raise api_error(403, "只能查看自己提交的申请", "forbidden")
     return item
+
+
+@router.post(
+    "/applications/{application_id}/cancel",
+    tags=["M2 教室借用"],
+    summary="撤销本人待审批申请",
+    description="仅本人可撤销 PENDING_L1 或 PENDING_L2 状态的申请；已审批或已结束的申请不可撤销。",
+)
+def cancel_application(
+    application_id: int,
+    request: Request,
+    user: SessionUser = Depends(require_permission(APPLY_PERMISSION)),
+) -> dict:
+    try:
+        return applications.cancel_application(
+            request.app.state.settings.database_path,
+            application_id=application_id,
+            applicant_id=user.id,
+        )
+    except applications.ApplicationRejected as error:
+        raise _rejected(error) from error
 
 
 @router.post("/applications/{application_id}/approve", tags=["M2 教室借用"])

@@ -110,7 +110,7 @@
         if (!payload.items.length) {
           var empty = document.createElement("tr");
           var td = document.createElement("td");
-          td.colSpan = 5;
+          td.colSpan = 6;
           td.className = "hint";
           td.textContent = "还没有申请记录。";
           empty.appendChild(td);
@@ -125,6 +125,27 @@
           var statusCell = cell(row, "");
           statusCell.appendChild(badge(item.status));
           cell(row, item.decision_note || "—");
+          var actionCell = cell(row, "—");
+          if (item.status === "PENDING_L1" || item.status === "PENDING_L2") {
+            var cancelButton = document.createElement("button");
+            cancelButton.type = "button";
+            cancelButton.className = "danger";
+            cancelButton.textContent = "撤销申请";
+            cancelButton.addEventListener("click", function () {
+              if (!window.confirm("确定撤销这条待审批申请吗？")) return;
+              cancelButton.disabled = true;
+              feedback(note, "正在撤销申请…", "warn");
+              request("POST", "/m2/applications/" + item.id + "/cancel").then(function () {
+                feedback(note, "申请已撤销。", "ok");
+                loadMine();
+              }).catch(function (error) {
+                cancelButton.disabled = false;
+                feedback(note, error.message, "bad");
+              });
+            });
+            actionCell.textContent = "";
+            actionCell.appendChild(cancelButton);
+          }
           table.appendChild(row);
         });
       }).catch(function (error) {

@@ -6,6 +6,7 @@
 
 from datetime import datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.common.db import connect_database
@@ -233,3 +234,95 @@ def test_m2_r02_applicant_sees_only_own_applications(seeded_client: TestClient, 
 
     # 别人的申请详情对普通申请人不可见。
     assert client.get(f"/m2/applications/{leader_item['id']}").status_code == 403
+
+
+def test_m2_r05_applicant_withdraws_pending_application_and_releases_room(
+    seeded_client: TestClient, login
+):
+    applicant = _as(seeded_client, login, "teacher")
+    room = _rooms(applicant)[0]
+    created = applicant.post("/m2/applications", json=_body(room["id"], hour=10))
+    application_id = created.json()["id"]
+
+    cancelled = applicant.post(f"/m2/applications/{application_id}/cancel")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "CANCELLED"
+    assert applicant.get("/m2/applications", params={"status": "CANCELLED"}).json()["total"] == 1
+    repeated = applicant.post(f"/m2/applications/{application_id}/cancel")
+    assert repeated.status_code == 409
+
+    other = _as(seeded_client, login, "leader")
+    available = other.post("/m2/applications", json=_body(room["id"], hour=10))
+    assert available.status_code == 201
+    assert available.json()["status"] == "PENDING_L1"
+
+
+def test_m2_r05_applicant_can_withdraw_while_waiting_for_second_level(
+    seeded_client: TestClient, seeded_settings, login
+):
+    applicant = _as(seeded_client, login, "teacher")
+    room = _rooms(applicant)[0]
+    created = applicant.post("/m2/applications", json=_body(room["id"], hour=13))
+    application_id = created.json()["id"]
+    with connect_database(seeded_settings.database_path) as connection:
+        connection.execute(
+            "UPDATE room_application SET status = ? WHERE id = ?",
+            ("PENDING_L2", application_id),
+        )
+
+    cancelled = applicant.post(f"/m2/applications/{application_id}/cancel")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "CANCELLED"
+
+
+def test_m2_r05_other_applicant_cannot_withdraw_application(
+    seeded_client: TestClient, login
+):
+    applicant = _as(seeded_client, login, "teacher")
+    room = _rooms(applicant)[0]
+    created = applicant.post("/m2/applications", json=_body(room["id"], hour=15))
+    application_id = created.json()["id"]
+
+    other = _as(seeded_client, login, "leader")
+    forbidden = other.post(f"/m2/applications/{application_id}/cancel")
+    assert forbidden.status_code == 403
+
+    applicant = _as(seeded_client, login, "teacher")
+    unchanged = applicant.get(f"/m2/applications/{application_id}")
+    assert unchanged.status_code == 200
+    assert unchanged.json()["status"] == "PENDING_L1"
+
+
+@pytest.mark.parametrize("status", ("APPROVED", "REJECTED", "REVOKED", "CANCELLED"))
+def test_m2_r05_terminal_application_cannot_be_withdrawn(
+    seeded_client: TestClient, seeded_settings, login, status: str
+):
+    applicant = _as(seeded_client, login, "teacher")
+    room = _rooms(applicant)[0]
+    created = applicant.post("/m2/applications", json=_body(room["id"], hour=16))
+    application_id = created.json()["id"]
+    with connect_database(seeded_settings.database_path) as connection:
+        connection.execute(
+            "UPDATE room_application SET status = ? WHERE id = ?", (status, application_id)
+        )
+
+    response = applicant.post(f"/m2/applications/{application_id}/cancel")
+    assert response.status_code == 409
+    unchanged = applicant.get(f"/m2/applications/{application_id}")
+    assert unchanged.status_code == 200
+    assert unchanged.json()["status"] == status
+
+
+def test_m2_r05_missing_or_unauthorized_cancellation_is_rejected(
+    seeded_client: TestClient, login
+):
+    missing = seeded_client.post("/m2/applications/99999/cancel")
+    assert missing.status_code == 401
+
+    student = _as(seeded_client, login, "student")
+    forbidden = student.post("/m2/applications/99999/cancel")
+    assert forbidden.status_code == 403
+
+    teacher = _as(seeded_client, login, "teacher")
+    not_found = teacher.post("/m2/applications/99999/cancel")
+    assert not_found.status_code == 404
