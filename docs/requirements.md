@@ -39,7 +39,7 @@ main 已包含共享 V1 schema、种子、G2 登录会话及 M3 首阶段源码�
 | M2-R01 | 申请角色门槛 | Given 有/无申请权限的演示账号，When 提交申请，Then 仅有权限者可创建记录；无权限返回拒绝。 | 实现随 LOCAL-012 候选分支提交，待评审、PR CI 与人工验收 | [M2 路由](../app/m2/router.py)；申请角色见本轮口径，依赖 D-R01/D-R02 |
 | M2-R02 | 教室、时段、用途和人数申请 | Given 有权限的用户和开放房间，When 必填信息完整、人数不超容量、时段合法，Then 保存申请；非法输入被拒绝。 | 实现随 LOCAL-012 候选分支提交，待评审、PR CI 与人工验收 | [M2 行为测试](../tests/m2)；依赖 V1 与 D-R01/D-R02 |
 | M2-R03 | 多级通过/驳回 | Given 待审申请，When 有权限审批员操作，Then 按本级状态通过或驳回；普通用户与重复非法流转被拒绝。 | 一级实现随 LOCAL-012 候选分支提交，待评审与验收；二级延期 R1 | [G2-LOCAL-002](specs/G2-LOCAL-002-room-application.md)；不能标记多级审批全部完成 |
-| M2-R04 | 超时撤销 | Given 某级超过配置处理时限或开始时间已过，When 定时处理，Then 申请仅撤销一次，不允许继续审批。 | 单次幂等处理命令已实现；待部署配置 `M2_APPROVAL_TIMEOUT_HOURS` 并接入周期调度；二级审批待 M2-R03 | [LOCAL-025](specs/LOCAL-025-m2-approval-timeout.md)；申请超时处理待 PR CI 与人工验收 |
+| M2-R04 | 超时撤销 | Given 某级超过配置处理时限或开始时间已过，When 定时处理，Then 申请仅撤销一次，不允许继续审批。 | 单次幂等处理命令已实现；待部署配置 `M2_APPROVAL_TIMEOUT_HOURS` 并接入周期调度；二级审批待 M2-R03 | [LOCAL-025](specs/LOCAL-025-m2-approval-timeout.md)；[PR #42](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/42)，远端 CI 与人工验收待完成 |
 | M2-R05 | 申请人撤销与状态查询 | Given 本人的申请，When 查询或在允许状态撤销，Then 返回当前状态或完成撤销；不可修改他人申请。 | 本人列表/详情查询及待审撤销经 [PR #41](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/41) 合入 main（2026-12-05）；已批准申请撤销不在此范围；人工验收待完成 | [LOCAL-024](specs/LOCAL-024-m2-applicant-withdrawal.md)；[PR #41](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/41) |
 | M2-R06 | 审批占用 M1 座位及恢复 | Given 已确认的占用/恢复契约，When 审批或撤销，Then 对应时段的 M1 状态一致并可追溯。 | 延期 R1，链路 B 待讨论 | — |
 
