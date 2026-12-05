@@ -1,6 +1,6 @@
 # LOCAL-031：部署 M1 未签到超时处理
 
-日期：2026-12-05。状态：实现完成，待 PR CI、人工评审与真实主机验收。需求：M1-R06 超时未签到取消与违约。无外部 Issue。用户授权按组件补完剩余需求并分别创建 PR；[M1-LOCAL-010](M1-LOCAL-010-operations.md) 已提供幂等 `expire_unattended` 逻辑和 `watch --interval 30` 入口。
+日期：2026-12-05。状态：实现完成，PR #49 两项 CI 检查通过；待人工评审与真实主机验收。需求：M1-R06 超时未签到取消与违约。无外部 Issue。用户授权按组件补完剩余需求并分别创建 PR；[M1-LOCAL-010](M1-LOCAL-010-operations.md) 已提供幂等 `expire_unattended` 逻辑和 `watch --interval 30` 入口。
 
 ## 范围与约束
 
@@ -48,4 +48,5 @@
 - 文本与责任边界：`git diff --check`、`python scripts/check_git_policy.py --base origin/main --head HEAD` 与 pre-push 门禁。
 - 本地 pytest：不运行；未修改业务逻辑，行为测试已随 M1 实现合入。
 - `systemd-analyze verify` 与服务运行：需在实际 Linux 目标机和隔离数据库执行；当前 Windows 工作区无该部署目标。
-- PR CI 结果和人工评审以实际状态更新；未运行的系统验收不标记通过。
+- PR #49：2026-12-05，GitHub CI 两项 `check` 均通过；人工评审尚未发生。
+- 未运行的系统验收不标记通过。
