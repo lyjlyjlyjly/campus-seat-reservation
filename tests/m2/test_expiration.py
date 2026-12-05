@@ -125,6 +125,14 @@ def test_m2_r04_cli_rejects_invalid_configuration_without_creating_database(
     assert not database.exists()
 
 
+def test_m2_r04_cli_help_names_required_timeout_configuration(capsys):
+    with pytest.raises(SystemExit) as result:
+        main(["--help"])
+
+    assert result.value.code == 0
+    assert "M2_APPROVAL_TIMEOUT_HOURS" in capsys.readouterr().out
+
+
 def test_m2_r04_cli_runs_real_expiration_logic(seeded_settings, monkeypatch, capsys):
     database = seeded_settings.database_path
     expired_id = _add_application(

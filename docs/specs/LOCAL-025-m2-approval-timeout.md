@@ -44,6 +44,6 @@ AI 初始建议与采用方案：A。人的授权依据：用户于 2026-12-05 �
 
 ## 实际验证与交付
 
-`.venv` Python 3.10：`python -m pytest tests/m2/test_expiration.py -q` → 9 passed；`python -m pytest tests/m2 -q` → 26 passed。测试使用正式迁移与虚构种子库；覆盖两种待审状态、时限边界、开始时间、终态隔离、重复运行、无效配置及 CLI。`git diff --cached --check` → 通过。提交 `9bc3e96` 后执行 `python scripts/ci.py` → All checks passed，656 passed，2 条依赖弃用警告。PR CI 与人工验收待完成。
+`.venv` Python 3.10：`python -m pytest tests/m2/test_expiration.py -q` → 10 passed；`python -m pytest tests/m2 -q` → 27 passed。测试使用正式迁移与虚构种子库；覆盖两种待审状态、时限边界、开始时间、终态隔离、重复运行、无效配置及 CLI。`git diff --cached --check` → 通过。核心实现提交 `9bc3e96` 后执行 `python scripts/ci.py` → All checks passed，656 passed，2 条依赖弃用警告；随后仅改 CLI 帮助文案并增加其测试，最终分支的完整 GitHub CI 待复核。
 
 PR：[PR #42](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/42)。GitHub CI 状态以 PR 检查页为准。人工审阅人、验收人、日期、依据：待负责人安排与验收。

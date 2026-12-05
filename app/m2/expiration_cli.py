@@ -10,7 +10,9 @@ from app.m2 import expiration
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="撤销已超时的待审批教室申请")
+    parser = argparse.ArgumentParser(
+        description="撤销已超时的待审批教室申请；时限由 M2_APPROVAL_TIMEOUT_HOURS 配置"
+    )
     parser.parse_args(argv)
     try:
         timeout_hours = expiration.parse_timeout_hours(
