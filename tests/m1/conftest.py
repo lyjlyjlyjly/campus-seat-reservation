@@ -1,5 +1,6 @@
 """M1 预约测试使用正式迁移历史与临时版本的候选预约迁移。"""
 
+import re
 from shutil import copyfile
 
 import pytest
@@ -9,18 +10,27 @@ from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
 
 
+M1_RESERVATION_SCHEMA = PROJECT_ROOT / "app/m1/sql/reservations.sql"
+RESERVATION_TABLE = re.compile(
+    r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?reservation\s*\(",
+    re.IGNORECASE,
+)
+
+
 @pytest.fixture
 def booking_migrations(tmp_path):
     migrations = tmp_path / "booking_migrations"
     migrations.mkdir()
     formal = find_migrations(MIGRATIONS_DIR)
+    has_formal_m1_schema = any(
+        RESERVATION_TABLE.search(path.read_text(encoding="utf-8-sig"))
+        for _, path in formal
+    )
     for _, path in formal:
         copyfile(path, migrations / path.name)
-    next_version = len(formal) + 1
-    copyfile(
-        PROJECT_ROOT / "app/m1/sql/reservations.sql",
-        migrations / f"V{next_version}__m1_test_only.sql",
-    )
+    if not has_formal_m1_schema:
+        next_version = len(formal) + 1
+        copyfile(M1_RESERVATION_SCHEMA, migrations / f"V{next_version}__m1_test_only.sql")
     return migrations
 
 
