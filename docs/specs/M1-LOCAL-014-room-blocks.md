@@ -14,7 +14,7 @@
   - `app/m1/room_blocks.py` 封装创建、查询、释放与教室历史查询；
   - `app/m1/reservations.py`（`search`、`book`）与 `app/m1/seats.py`（`list_seats`）接入有效整教室占用校验；
   - `app/m1/router.py` 提供 `POST /m1/internal/room-blocks`、`GET /m1/internal/room-blocks/{block_id}`、`DELETE /m1/internal/room-blocks/{block_id}`（由环境变量 `CAMPUS_M1_INTERNAL_TOKEN` Bearer 令牌鉴权）以及管理员只读历史接口 `GET /m1/operations/rooms/{room_id}/room-blocks`。
-- 本任务不做项：正式 `V5` 数据库迁移（待 G3 汇总确认）、M2 审批端发起 HTTP 调用与回滚（待 G2 对接确认）。
+- 本任务不做项：正式数据库迁移与 M2 审批端发起 HTTP 调用。V5 已由 PR #46 纳入预约及维护占用；`m1_room_block` 后续正式迁移由 [LOCAL-032](LOCAL-032-room-block-migration.md) 以 V6 处理，来源字段待跨组评审。M2 调用与失败回滚仍待 G2 对接确认。
 
 ## 候选方案
 
@@ -48,7 +48,7 @@ AI 初始建议：采用方案 A。人的选择及授权依据：用户于当前
 ## 验证与风险
 
 - 计划运行 `.venv\Scripts\python.exe -m pytest tests/m1 -q` 与全仓 `.venv\Scripts\python.exe scripts/ci.py` 验证 M1-R10、幂等性、边界条件及 Git 单模块策略。
-- 风险：`app/m1/sql/reservations.sql` 仍为草案迁移，正式上线依赖 G3 将其纳入 `V5`+ 正式迁移并与 M2 联调。
+- 风险：`app/m1/sql/reservations.sql` 保留为 M1 SQL 草案；正式 `m1_room_block` 表由 G3 的 LOCAL-032/V6 纳入迁移链。上线前仍需 G1/G2 评审来源字段并与 M2 联调。
 
 ## 实际结果
 

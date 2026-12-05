@@ -30,7 +30,7 @@ main 已包含共享 V1 schema、种子、G2 登录会话及 M3 首阶段源码�
 | M1-R07 | 按房间、时段等搜索座位 | Given 主数据和已有预约，When 按教室、时段搜索，Then 仅返回该时段可预约座位；后续启用插座筛选时结果满足该条件。 | 部分待开发：教室/时段；插座筛选延期 | [模块实现](../app/m1/reservations.py) / [行为测试](../tests/m1/test_reservations.py) / [预约页面与 HTTP 测试](specs/M1-LOCAL-003-reservation-page.md) / [座位详情与插座筛选](specs/M1-LOCAL-004-seat-details.md)，待公共接入与人工验收 |
 | M1-R08 | 历史与一键再约 | Given 本人的历史预约，When 点击再约并选择新时段，Then 带入同一座位并重新校验可约性；不能读取他人历史。 | 延期 R1 | [模块实现](../app/m1/reservations.py) / [行为测试](../tests/m1/test_reservations.py) / [预约页面与 HTTP 测试](specs/M1-LOCAL-003-reservation-page.md)，待公共接入与人工验收 |
 | M1-R09 | 预约、签到、违约统计 | Given 已确认的签到和违约数据，When 运营人员按教室/日期查询，Then 表格聚合与基础记录一致。 | 延期 R1，前置数据未定 | [内部服务与测试](specs/M1-LOCAL-008-attendance.md) / [管理员查询](specs/M1-LOCAL-010-operations.md)，待正式座位数据和管理员验收 |
-| M1-R10 | 座位状态来源追溯 | Given M1/M3 等合法来源的状态变更，When 查询历史，Then 可看到来源和引用号；重复写回不制造重复状态。 | 延期 R1，M2 来源随链路确认 | [M1 本人状态历史](specs/M1-LOCAL-011-reminders-and-history.md) / [M3 来源记录与回写测试](specs/M1-LOCAL-013-maintenance-holds.md)，实际跨模块回写待接入 |
+| M1-R10 | 座位状态来源追溯 | Given M1/M2/M3 等合法来源的状态变更，When 查询历史，Then 可看到来源和引用号；重复写回不制造重复状态。 | M1 整教室占用逻辑已由 PR #50 合入；LOCAL-032 增加 V6 正式表迁移，仍待 G1/G2 schema 评审；M2 调用端与 M3 写回待接入 | [M1 本人状态历史](specs/M1-LOCAL-011-reminders-and-history.md) / [M3 来源记录与回写测试](specs/M1-LOCAL-013-maintenance-holds.md) / [整教室占用](specs/M1-LOCAL-014-room-blocks.md) / [LOCAL-032](specs/LOCAL-032-room-block-migration.md) |
 
 ## M2：G2（C、D）
 
