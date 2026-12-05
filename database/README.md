@@ -1,6 +1,6 @@
 # 数据库初始化
 
-三组共用 SQLite；G3 汇总迁移与演示种子，业务 schema 须先经过三组的公共字段确认。`V1__init.sql` 包含 G2 的账号、角色、权限、会话、教室申请表，以及 M2 依赖的房间最小字段；`V2__m3_repair_order.sql` 增加工单表和索引，但不初始化 `repair:*` 权限。楼宇、座位主数据仍待 G3 扩展。重放完整迁移后 schema 版本为 `2`。
+三组共用 SQLite；G3 汇总迁移与演示种子，业务 schema 须先经过三组的公共字段确认。`V1__init.sql` 包含 G2 的账号、角色、权限、会话、教室申请表，以及 M2 依赖的房间最小字段；`V2__m3_repair_order.sql` 增加工单表和索引；`V3__m3_repair_permissions.sql` 初始化五项 `repair:*` 权限与固定角色映射。楼宇、座位主数据仍待 G3 扩展。重放完整迁移后 schema 版本为 `3`。
 
 在项目虚拟环境中执行：
 
@@ -9,7 +9,7 @@ python -m app.bootstrap
 python -m app.bootstrap --seed
 ```
 
-第一条执行尚未应用的版本迁移；第二条在迁移后显式执行 `seed.sql`。当前种子写入 6 个虚构演示账号（只含口令散列）与 3 间虚构教室，重复执行不产生重复行。角色与权限映射属于授权契约，随 `V1__init.sql` 写入。
+第一条执行尚未应用的版本迁移；第二条在迁移后显式执行 `seed.sql`。当前种子写入 6 个虚构演示账号（只含口令散列）与 3 间虚构教室，重复执行不产生重复行。角色与权限映射属于授权契约，随 `V1__init.sql` 和 `V3__m3_repair_permissions.sql` 写入。
 
 默认文件为仓库下 `var/campus.sqlite3`。可通过进程环境变量 `CAMPUS_DATABASE_PATH` 配置路径，相对值始终以仓库根目录解析；也可传入 `--database path` 覆盖本次命令，命令行的相对路径以当前工作目录解析。测试和演示排查宜使用独立文件，不将 `.sqlite3` 文件加入 Git。
 

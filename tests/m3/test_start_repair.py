@@ -24,15 +24,16 @@ def start_data(database, insert_order):
             [(i, f'start_test_{i}', f'虚构用户{i}') for i in range(3, 9)],
         )
         codes = ['repair:report','repair:read_own','repair:read_assigned','repair:assign','repair:start']
-        connection.executemany("INSERT INTO permission(code,description) VALUES (?,'临时测试授权')", [(c,) for c in codes])
+        connection.execute("DELETE FROM role_permission WHERE permission_id IN (SELECT id FROM permission WHERE code LIKE 'repair:%')")
+        connection.executemany("INSERT OR IGNORE INTO permission(code,description) VALUES (?,'临时测试授权')", [(c,) for c in codes])
         grants = {'student':['repair:report','repair:read_own'], 'repairer':['repair:read_assigned','repair:start'],
                   'admin':['repair:assign','repair:read_assigned','repair:start'],
                   'teacher':['repair:start'], 'approver':['repair:read_assigned']}
         for role, permissions in grants.items():
             for code in permissions:
-                connection.execute('INSERT INTO role_permission SELECT r.id,p.id FROM role r,permission p WHERE r.code=? AND p.code=?', (role,code))
+                connection.execute('INSERT OR IGNORE INTO role_permission SELECT r.id,p.id FROM role r,permission p WHERE r.code=? AND p.code=?', (role,code))
         for user, role in [(1,'student'),(3,'admin'),(4,'repairer'),(5,'repairer'),(6,'teacher'),(7,'approver'),(8,'repairer')]:
-            connection.execute('INSERT INTO user_role SELECT ?,id FROM role WHERE code=?', (user,role))
+            connection.execute('INSERT OR IGNORE INTO user_role SELECT ?,id FROM role WHERE code=?', (user,role))
         connection.execute("UPDATE room SET name='<img src=x onerror=alert(1)>' WHERE id=10")
         ids={}
         for name, user, when in [('older',4,'2026-11-12T01:00:00Z'),('own',4,'2026-11-12T02:00:00Z'),

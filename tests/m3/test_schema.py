@@ -25,28 +25,62 @@ def order_rows(database):
 
 def test_m3_r01_empty_database_applies_real_shared_and_module_sql(tmp_path, migrations_dir):
     path = tmp_path / "empty.sqlite3"
-    assert initialize_database(path, migrations_dir=migrations_dir) == 2
+    assert initialize_database(path, migrations_dir=migrations_dir) == 3
     with connect_database(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
         assert connection.execute("SELECT COUNT(*) FROM app_user").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM room").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM repair_order").fetchone()[0] == 0
         # V1 的授权配置是真实迁移产物，不是手写的简化依赖表。
         assert connection.execute("SELECT code FROM role WHERE code = 'repairer'").fetchone()[0] == "repairer"
+        assert connection.execute("SELECT COUNT(*) FROM permission").fetchone()[0] == 7
 
 
 def test_m3_r01_upgrade_and_repeat_preserve_shared_and_order_data(v1_database, migrations_dir):
     before = shared_rows(v1_database)
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 2
+    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 3
+    after = shared_rows(v1_database)
+    # V3 只追加授权行；升级前已有的共享数据必须仍是各自表的前缀。
+    for table, rows in before.items():
+        assert after[table][:len(rows)] == rows
+    assert len(after["permission"]) == len(before["permission"]) + 5
+    assert len(after["role_permission"]) == len(before["role_permission"]) + 15
     order_id = create_repair_order(
         v1_database, reporter_id=1, room_id=10, fault_type="OTHER", description="升级后报修"
     )
     saved = get_repair_order(v1_database, order_id)
     for _ in range(2):
-        assert initialize_database(v1_database, migrations_dir=migrations_dir) == 2
-        assert shared_rows(v1_database) == before
+        assert initialize_database(v1_database, migrations_dir=migrations_dir) == 3
+        assert shared_rows(v1_database) == after
         assert get_repair_order(v1_database, order_id) == saved
         assert len(order_rows(v1_database)) == 1
+
+
+def test_m3_r01_formal_repair_permissions_map_to_fixed_roles(database):
+    with connect_database(database, read_only=True) as connection:
+        rows = connection.execute(
+            """SELECT r.code, p.code FROM role AS r
+               JOIN role_permission AS rp ON rp.role_id = r.id
+               JOIN permission AS p ON p.id = rp.permission_id
+               WHERE p.code LIKE 'repair:%' ORDER BY r.code, p.code"""
+        ).fetchall()
+    assert [tuple(row) for row in rows] == [
+        ("admin", "repair:assign"),
+        ("admin", "repair:read_own"),
+        ("admin", "repair:report"),
+        ("approver", "repair:read_own"),
+        ("approver", "repair:report"),
+        ("org_leader", "repair:read_own"),
+        ("org_leader", "repair:report"),
+        ("repairer", "repair:read_assigned"),
+        ("repairer", "repair:read_own"),
+        ("repairer", "repair:report"),
+        ("repairer", "repair:start"),
+        ("student", "repair:read_own"),
+        ("student", "repair:report"),
+        ("teacher", "repair:read_own"),
+        ("teacher", "repair:report"),
+    ]
 
 
 @pytest.mark.parametrize("field", ["reporter_id", "room_id", "assigned_to", "assigned_by"])

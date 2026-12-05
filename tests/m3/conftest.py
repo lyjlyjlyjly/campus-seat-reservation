@@ -58,7 +58,7 @@ def v1_database(tmp_path):
 
 @pytest.fixture
 def database(v1_database, migrations_dir):
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 2
+    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 3
     return v1_database
 
 
@@ -85,15 +85,9 @@ def insert_order():
 
 @pytest.fixture
 def report_database(database):
-    # 仅临时测试库初始化报修权限；不修改正式种子/请求逻辑。
+    # V3 已初始化正式报修权限；这里只确保测试用户 1 持有 student 角色。
     with connect_database(database) as connection:
-        connection.execute("INSERT INTO permission (code, description) VALUES ('repair:report', '测试报修权限')")
-        connection.execute(
-            """INSERT INTO role_permission (role_id, permission_id)
-               SELECT r.id, p.id FROM role r, permission p
-               WHERE r.code = 'student' AND p.code = 'repair:report'"""
-        )
-        connection.execute("INSERT INTO user_role SELECT 1, id FROM role WHERE code = 'student'")
+        connection.execute("INSERT OR IGNORE INTO user_role SELECT 1, id FROM role WHERE code = 'student'")
     return database
 
 
