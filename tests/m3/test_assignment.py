@@ -24,15 +24,16 @@ def dispatch_data(database, insert_order):
         )
         connection.execute("UPDATE app_user SET status='DISABLED' WHERE id=9")
         connection.execute("UPDATE room SET name='<img src=x onerror=alert(1)>' WHERE id=10")
-        connection.executemany("INSERT INTO permission(code,description) VALUES (?, '临时测试授权')",
+        connection.execute("DELETE FROM role_permission WHERE permission_id IN (SELECT id FROM permission WHERE code LIKE 'repair:%')")
+        connection.executemany("INSERT OR IGNORE INTO permission(code,description) VALUES (?, '临时测试授权')",
                                [(code,) for code in ['repair:assign','repair:start','repair:read_own','repair:read_assigned']])
         for role, code in [('admin','repair:assign'), ('teacher','repair:start'), ('approver','repair:start'), ('student','repair:read_own'), ('repairer','repair:read_assigned')]:
-            connection.execute("INSERT INTO role_permission SELECT r.id,p.id FROM role r,permission p WHERE r.code=? AND p.code=?", (role,code))
+            connection.execute("INSERT OR IGNORE INTO role_permission SELECT r.id,p.id FROM role r,permission p WHERE r.code=? AND p.code=?", (role,code))
         # 维修角色本身没有 start；合法 start 可以来自另一个角色，不能错误要求来自 repairer。
         for user, roles in [(1,['student']), (3,['admin']), (4,['repairer','teacher']), (5,['repairer','teacher','approver']),
                             (6,['repairer']), (7,['teacher']), (9,['repairer','teacher']), (10,['admin'])]:
             for role in roles:
-                connection.execute("INSERT INTO user_role SELECT ?,id FROM role WHERE code=?", (user,role))
+                connection.execute("INSERT OR IGNORE INTO user_role SELECT ?,id FROM role WHERE code=?", (user,role))
         ids = {}
         for name, reporter, when in [('older',1,'2026-11-17T01:00:00Z'),('first',1,'2026-11-18T01:00:00Z'),('same',2,'2026-11-18T01:00:00Z')]:
             ids[name] = insert_order(connection, reporter_id=reporter, created_at=when, updated_at=when)

@@ -45,11 +45,14 @@ def repair_database(settings):
             ("student", "repair:report"), ("student", "repair:read_own"),
             ("admin", "repair:assign"), ("repairer", "repair:start"),
         ):
-            permission = db.execute(
-                "INSERT INTO permission (code, description) VALUES (?, ?)", (code, code)
-            ).lastrowid
             db.execute(
-                "INSERT INTO role_permission SELECT id, ? FROM role WHERE code = ?",
+                "INSERT OR IGNORE INTO permission (code, description) VALUES (?, ?)", (code, code)
+            )
+            permission = db.execute(
+                "SELECT id FROM permission WHERE code = ?", (code,)
+            ).fetchone()[0]
+            db.execute(
+                "INSERT OR IGNORE INTO role_permission SELECT id, ? FROM role WHERE code = ?",
                 (permission, role),
             )
         db.executemany(

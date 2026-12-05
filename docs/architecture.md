@@ -51,17 +51,17 @@ M3 service 在真实连接中复核 ACTIVE 身份和数据库权限。查询通�
 ## 数据与公共依赖
 
 - D 管房间、座位身份、位置和属性；M1 管预约、可约时段和占用状态。共享一个 SQLite 文件不代表可以跨模块直接写表。
-- main 已包含 `database/migrations/V1__init.sql`、`V2__m3_repair_order.sql` 与幂等演示种子：初始化建立用户、角色/权限、会话、最小房间、教室申请和 M3 工单 schema，并提供 6 个虚构账号与 3 间教室。V2 不初始化 `repair:*` 权限；楼宇和座位主数据仍未交付。已提交迁移不改写，后续结构变化新增版本；详见 [数据库说明](../database/README.md)。
-- M3 工单表的正式维护位置为 `database/migrations/V2__m3_repair_order.sql`。M3 测试从正式迁移链复制文件到隔离临时目录；`tests/m3/fixtures/V1__init.sql` 保留为早期历史快照，不再参与测试执行。
+- main 已包含 `database/migrations/V1__init.sql`、`V2__m3_repair_order.sql`、`V3__m3_repair_permissions.sql` 与幂等演示种子：初始化建立用户、角色/权限、会话、最小房间、教室申请和 M3 工单 schema，V3 初始化五项 `repair:*` 权限及固定角色映射，并提供 6 个虚构账号与 3 间教室。楼宇和座位主数据仍未交付。已提交迁移不改写，后续结构变化新增版本；详见 [数据库说明](../database/README.md)。
+- M3 工单表的正式维护位置为 `database/migrations/V2__m3_repair_order.sql`，报修权限映射为 `V3__m3_repair_permissions.sql`。M3 测试从正式迁移链复制文件到隔离临时目录；`tests/m3/fixtures/V1__init.sql` 保留为早期历史快照，不再参与测试执行。
 - G2 的会话、固定 RBAC、教室申请及其页面随 LOCAL-012 候选分支接入，待跨组评审、PR CI 与人工验收。规格见 [G2-LOCAL-001](specs/G2-LOCAL-001-auth-session-rbac.md)、[G2-LOCAL-002](specs/G2-LOCAL-002-room-application.md) 与 [LOCAL-012](specs/LOCAL-012-g2-integration.md)。接口为 `current_user(request)`/`SessionUser`，认证路径为 `/m2/auth/*`，登录页为 `/m2/login`。
-- M3 的 `repair:report`、`repair:read_own`、`repair:assign`、`repair:read_assigned`、`repair:start` 权限尚无正式初始化。模块不得自动创建权限或按角色名绕过检查；最终映射由相关负责人确认后按迁移/种子流程接入。G2 原种子仅提供 `room:*` 授权，合入它也不会自动接通 M3。
+- M3 的 `repair:report`、`repair:read_own`、`repair:assign`、`repair:read_assigned`、`repair:start` 已由 V3 初始化，并沿用固定角色映射（见 [LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)）。该映射仍是暂定契约，待 G2/迁移负责人评审；模块不自动创建权限或按角色名绕过检查。
 - 每次连接启用外键并明确事务范围；输入值采用 SQL 参数绑定，连接用完关闭。模块测试使用独立临时 SQLite，不读取开发库。
 - M3 当前房间范围和三状态为 `REPORTED → ASSIGNED → IN_REPAIR`。座位报修、待验收/完成/退回、评价、超时与 M3→M1 写回仍未实现；后续 HTTP 写回取舍见 [ADR-003](../.agents/notes/proposed/architecture/2026-10-20-adr-003-seat-state-integration.md)。
 
 ## 后续接入顺序
 
 1. 完成 LOCAL-012 的认证公共契约跨组评审、PR CI 与人工验收，再按评审结论决定合入；保留原分支和 V1 历史。
-2. M3 工单表已由 V2 接入正式初始化；G2 与迁移负责人仍需确认五项权限映射并另行接入，不能由 M3 模块自行授权。
+2. M3 工单表已由 V2、报修权限映射已由 V3 接入正式初始化；该映射仍待 G2 与迁移负责人评审，不能由 M3 模块自行授权。
 3. 在已准备的真实演示环境完成登录、报修、派单、开始维修、对象隔离、失败提示和浏览器交互验收，实际填写验收人与结果。
 
 需求状态以 [需求基线](requirements.md) 为准。服务器部署、生产审批、动态角色管理、定时任务和跨模块写回继续保留在后续范围。

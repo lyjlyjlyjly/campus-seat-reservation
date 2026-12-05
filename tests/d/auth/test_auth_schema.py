@@ -26,9 +26,9 @@ def test_d_r03_seed_runs_twice_without_duplicates(tmp_path: Path):
         assert _query(connection, "SELECT COUNT(*) FROM app_user")[0][0] == 6
         assert _query(connection, "SELECT COUNT(*) FROM room")[0][0] == 3
         assert _query(connection, "SELECT COUNT(*) FROM role")[0][0] == 6
-        assert _query(connection, "SELECT COUNT(*) FROM permission")[0][0] == 2
+        assert _query(connection, "SELECT COUNT(*) FROM permission")[0][0] == 7
         assert _query(connection, "SELECT COUNT(*) FROM user_role")[0][0] == 6
-        assert _query(connection, "SELECT COUNT(*) FROM role_permission")[0][0] == 4
+        assert _query(connection, "SELECT COUNT(*) FROM role_permission")[0][0] == 19
 
 
 def test_d_r02_fixed_roles_map_to_declared_permissions(seeded_settings):
@@ -45,9 +45,24 @@ def test_d_r02_fixed_roles_map_to_declared_permissions(seeded_settings):
         )
 
     assert [tuple(row) for row in rows] == [
+        ("admin", "repair:assign"),
+        ("admin", "repair:read_own"),
+        ("admin", "repair:report"),
         ("admin", "room:approve"),
+        ("approver", "repair:read_own"),
+        ("approver", "repair:report"),
         ("approver", "room:approve"),
+        ("org_leader", "repair:read_own"),
+        ("org_leader", "repair:report"),
         ("org_leader", "room:apply"),
+        ("repairer", "repair:read_assigned"),
+        ("repairer", "repair:read_own"),
+        ("repairer", "repair:report"),
+        ("repairer", "repair:start"),
+        ("student", "repair:read_own"),
+        ("student", "repair:report"),
+        ("teacher", "repair:read_own"),
+        ("teacher", "repair:report"),
         ("teacher", "room:apply"),
     ]
 
@@ -62,7 +77,7 @@ def test_d_r02_student_has_no_apply_permission(seeded_settings):
             JOIN user_role AS ur ON ur.user_id = u.id
             JOIN role_permission AS rp ON rp.role_id = ur.role_id
             JOIN permission AS p ON p.id = rp.permission_id
-            WHERE u.username = 'student01'
+            WHERE u.username = 'student01' AND p.code = 'room:apply'
             """,
         )
 
