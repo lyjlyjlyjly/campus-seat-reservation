@@ -75,6 +75,14 @@ def snapshot(database):
         return [tuple(row) for row in connection.execute('SELECT * FROM repair_order ORDER BY id')]
 
 
+def audit_events(database):
+    with connect_database(database, read_only=True) as connection:
+        return [dict(row) for row in connection.execute(
+            """SELECT id, occurred_at, actor_user_id, action_code, object_type, object_id
+               FROM operation_audit_event ORDER BY id"""
+        )]
+
+
 def test_m3_r02_queue_default_filter_static_route_and_sort(dispatch_client, dispatch_data):
     response = dispatch_client.get('/m3/work-orders/dispatch')
     assert response.status_code == 200
@@ -122,6 +130,14 @@ def test_m3_r02_success_commits_exact_fields_without_extra_operator_permissions(
     assert after['status'] == 'ASSIGNED' and after['assigned_to'] == 4 and after['assigned_by'] == 3
     assert after['assigned_at'] == after['updated_at'] and after['started_at'] is None
     assert start <= datetime.strptime(after['assigned_at'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc) <= end
+    events = audit_events(database)
+    assert len(events) == 1
+    event = events[0]
+    assert event['actor_user_id'] == 3
+    assert event['action_code'] == 'm3.work_order.assigned'
+    assert event['object_type'] == 'work_order' and event['object_id'] == order_id
+    assert event['occurred_at'].endswith('Z')
+    assert datetime.fromisoformat(event['occurred_at'].replace('Z', '+00:00')).utcoffset().total_seconds() == 0
     changed = {'status','assigned_to','assigned_by','assigned_at','updated_at'}
     assert {key:value for key,value in after.items() if key not in changed} == {key:value for key,value in before.items() if key not in changed}
     with connect_database(database, read_only=True) as connection:
@@ -216,6 +232,14 @@ def test_m3_r03_reassignment_commits_only_current_assignment_fields(dispatch_cli
     changed = {'assigned_to','assigned_by','assigned_at','updated_at'}
     assert {key:value for key,value in after.items() if key not in changed} == {key:value for key,value in before.items() if key not in changed}
     assert after['assigned_at'] >= before['assigned_at']
+    events = audit_events(database)
+    assert len(events) == 1
+    event = events[0]
+    assert event['actor_user_id'] == 3
+    assert event['action_code'] == 'm3.work_order.reassigned'
+    assert event['object_type'] == 'work_order' and event['object_id'] == order_id
+    assert event['occurred_at'].endswith('Z')
+    assert datetime.fromisoformat(event['occurred_at'].replace('Z', '+00:00')).utcoffset().total_seconds() == 0
 
 
 def test_m3_r03_reassignment_same_target_or_wrong_state_preserves_every_field(dispatch_client, dispatch_data, database):
@@ -238,6 +262,46 @@ def test_m3_r03_ineligible_reassignment_target_preserves_every_field(dispatch_cl
     response = reassign(dispatch_client, dispatch_data['assigned'], target)
     assert response.status_code == 422 and response.json()['error'] == 'invalid_repairer'
     assert snapshot(database) == before
+
+
+def test_m3_r02_rejected_assignment_and_reassignment_do_not_write_audit_events(
+    dispatch_client, dispatch_identity, dispatch_data, database,
+):
+    before_events = audit_events(database)
+    assert assign(dispatch_client, dispatch_data['first'], target=99999).status_code == 422
+    assert reassign(dispatch_client, dispatch_data['assigned'], target=4).status_code == 409
+    dispatch_identity['id'] = 2
+    assert assign(dispatch_client, dispatch_data['first']).status_code == 403
+    assert reassign(dispatch_client, dispatch_data['assigned']).status_code == 403
+    assert audit_events(database) == before_events
+
+
+@pytest.mark.parametrize(
+    'action,order_key,action_code',
+    [
+        ('assign', 'first', 'm3.work_order.assigned'),
+        ('reassign', 'assigned', 'm3.work_order.reassigned'),
+    ],
+)
+def test_m3_r02_audit_insert_failure_rolls_back_assignment(
+    dispatch_client, dispatch_data, database, action, order_key, action_code,
+):
+    order_id = dispatch_data[order_key]
+    before_order = get_repair_order(database, order_id)
+    before_events = audit_events(database)
+    with connect_database(database) as connection:
+        connection.execute(
+            f"""CREATE TRIGGER fail_m3_audit_insert
+                BEFORE INSERT ON operation_audit_event
+                WHEN NEW.action_code = '{action_code}'
+                BEGIN SELECT RAISE(ABORT, 'private audit insertion failure'); END"""
+        )
+    response = assign(dispatch_client, order_id) if action == 'assign' else reassign(dispatch_client, order_id)
+    assert response.status_code == 500
+    assert response.json()['error'] == 'internal_error'
+    assert 'private audit insertion failure' not in response.text
+    assert get_repair_order(database, order_id) == before_order
+    assert audit_events(database) == before_events
 
 
 def test_m3_r03_reassignment_authorization_precedes_object_lookup(dispatch_client, dispatch_identity, dispatch_data, database):
@@ -320,6 +384,7 @@ def test_m3_r02_two_independent_requests_cannot_overwrite_winner(dispatch_app, d
 @pytest.mark.parametrize('failure', ['update','ignored_update','commit_constraint'])
 def test_m3_r02_real_update_or_commit_failure_rolls_back(dispatch_client, dispatch_data, database, failure):
     before = snapshot(database)
+    before_events = audit_events(database)
     with connect_database(database) as connection:
         if failure == 'update':
             connection.execute("""CREATE TRIGGER fail_assignment AFTER UPDATE ON repair_order BEGIN
@@ -335,6 +400,7 @@ def test_m3_r02_real_update_or_commit_failure_rolls_back(dispatch_client, dispat
     assert response.status_code == (409 if failure == 'ignored_update' else 500)
     assert 'private trigger' not in response.text and str(database) not in response.text
     assert snapshot(database) == before
+    assert audit_events(database) == before_events
     if failure == 'commit_constraint':
         with connect_database(database) as connection:
             assert connection.execute('SELECT COUNT(*) FROM commit_guard').fetchone()[0] == 0
