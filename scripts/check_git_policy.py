@@ -19,7 +19,6 @@ SCOPES = ("m1", "m2", "m3", "d", "infra")
 HEADER = re.compile(
     rf"(?P<type>{'|'.join(TYPES)})\((?P<scope>{'|'.join(SCOPES)})\)(?P<breaking>!)?: (?P<description>\S.*)"
 )
-GITHUB_MERGE = re.compile(r"Merge pull request #\d+ from \S+")
 ZERO_OID = re.compile(r"^0+$")
 
 GROUP_PREFIXES = {
@@ -174,10 +173,15 @@ def check_range(
     title: str | None = None,
     branch: str | None = None,
     validate_branch: bool = False,
-    allow_github_merge: bool = False,
     require_fast_forward: bool = False,
+    exclude_reachable_from: str | None = None,
+    include_net_diff: bool = True,
 ) -> list[str]:
-    """检查 base 与 head 间的提交、变更路径、模块 scope、PR 标题及分支名。"""
+    """检查 base 与 head 间的提交、变更路径、模块 scope、PR 标题及分支名。
+
+    Push 增量检查可排除已进入默认分支的提交，并只依据新增的非 merge 提交路径；
+    分支最终差异由累计范围检查负责。
+    """
     repo = Path(repo).resolve()
     errors: list[str] = []
     try:
@@ -185,11 +189,17 @@ def check_range(
         diff_paths = os.fsdecode(
             _git(repo, "diff", "--no-renames", "--name-only", "-z", merge_base, head)
         ).split("\0")
+        if exclude_reachable_from is not None:
+            upstream_commits = set(
+                os.fsdecode(_git(repo, "rev-list", exclude_reachable_from)).splitlines()
+            )
+            commits = [commit for commit in commits if commit.sha not in upstream_commits]
     except GitPolicyError as error:
         return [str(error)]
 
-    meaningful_paths = [path for path in diff_paths if path]
+    meaningful_paths = [path for path in diff_paths if path] if include_net_diff else []
     # A change and its later revert still touched both responsibility groups in this push.
+    # Merge commits are structural: their first-parent diff includes imported changes.
     for commit in commits:
         if not commit.is_merge:
             meaningful_paths.extend(commit.paths)
@@ -203,8 +213,8 @@ def check_range(
         )
 
     for commit in commits:
-        if commit.is_merge and allow_github_merge and GITHUB_MERGE.fullmatch(commit.subject):
-            # GitHub 生成的 PR merge subject 不可改写；来源 PR 的提交已在 PR 检查中校验。
+        if commit.is_merge:
+            # Merge subject 由 Git 生成；最终差异和被合入的普通提交仍分别受检查。
             continue
         where = f"{commit.sha[:12]} ({commit.subject})"
         scope = _parse_subject(commit.subject, where, errors)
@@ -230,7 +240,8 @@ def check_range(
                 errors.append(f"PR 标题 scope {title_scope!r} 与改动范围不一致；允许：{allowed_text}。")
 
     if validate_branch and branch is not None:
-        _validate_branch(branch, groups, errors, has_changes=bool(meaningful_paths or commits))
+        has_changes = bool(meaningful_paths or any(not commit.is_merge for commit in commits))
+        _validate_branch(branch, groups, errors, has_changes=has_changes)
     return errors
 
 
@@ -267,26 +278,36 @@ def _event_check(event_name: str, event_path: Path, repo: Path) -> tuple[list[st
         if not before or not after or _is_zero(after):
             return ["Push 事件缺少有效 before/after 提交。"], None
 
+        default_branch = payload.get("repository", {}).get("default_branch", "main")
+        default_ref = f"origin/{default_branch}"
         if _is_zero(before):
-            default_branch = payload.get("repository", {}).get("default_branch", "main")
-            base = f"origin/{default_branch}"
+            errors = check_range(
+                repo,
+                default_ref,
+                after,
+                branch=branch,
+                validate_branch=branch not in {"main", "master"},
+            )
+        elif branch in {"main", "master"}:
+            # Keep checking the actual main push range; origin/main may already point at after.
+            errors = check_range(repo, before, after, require_fast_forward=True)
         else:
-            base = before
-        errors = check_range(
-            repo,
-            base,
-            after,
-            branch=branch,
-            validate_branch=branch not in {"main", "master"},
-            allow_github_merge=branch in {"main", "master"},
-            require_fast_forward=not _is_zero(before),
-        )
+            # A feature push range can include commits imported from main. Check only newly
+            # pushed commits outside main; cumulative validation checks the final branch diff.
+            errors = check_range(
+                repo,
+                before,
+                after,
+                require_fast_forward=True,
+                exclude_reachable_from=default_ref,
+                include_net_diff=False,
+            )
 
         # A sequence of otherwise separate single-module pushes must keep one module per PR branch.
         if branch not in {"main", "master"}:
             default_branch = payload.get("repository", {}).get("default_branch", "main")
             branch_errors = check_range(
-                repo, f"origin/{default_branch}", after, branch=branch, validate_branch=True
+                repo, default_ref, after, branch=branch, validate_branch=True
             )
             errors.extend(f"当前分支累计范围：{error}" for error in branch_errors)
         return errors, f"检查 push 到 {branch} 的提交范围和模块分支累计范围。"

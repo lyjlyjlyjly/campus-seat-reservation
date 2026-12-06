@@ -337,3 +337,115 @@ def test_hook_installer_preserves_an_existing_active_hook(tmp_path, monkeypatch,
     )
     assert config.returncode == 1
     assert "未更改 hook 路径" in capsys.readouterr().err
+
+
+def test_push_and_pr_after_merging_main_ignore_imported_commits(repo, tmp_path):
+    root, initial = repo
+    feature_head = commit(
+        root,
+        "feat(m3): 增加报修入口",
+        {"app/m3/report.py": "route = 'report'\n"},
+    )
+    git(root, "checkout", "-b", "main-updates", initial)
+    main_head = commit(
+        root,
+        "feat(m2): 增加教室申请",
+        {"app/m2/apply.py": "route = 'apply'\n"},
+    )
+    git(root, "update-ref", "refs/remotes/origin/main", main_head)
+    git(root, "checkout", "-b", "m3/local-035-seat-reporting", feature_head)
+    git(
+        root,
+        "merge",
+        "--no-ff",
+        "main-updates",
+        "-m",
+        "Merge branch 'main-updates' into m3/local-035-seat-reporting",
+    )
+    merge_head = git(root, "rev-parse", "HEAD")
+
+    event_path = tmp_path / "push-event.json"
+    event_path.write_text(
+        json.dumps(
+            {
+                "ref": "refs/heads/m3/local-035-seat-reporting",
+                "before": feature_head,
+                "after": merge_head,
+                "repository": {"default_branch": "main"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    errors, status = _event_check("push", event_path, root)
+
+    assert errors == []
+    assert "m3/local-035-seat-reporting" in status
+    assert check_range(
+        root,
+        main_head,
+        merge_head,
+        title="feat(m3): 增加报修入口",
+        branch="m3/local-035-seat-reporting",
+        validate_branch=True,
+    ) == []
+
+    bad_head = commit(root, "补充报修说明", {"app/m3/report-help.py": "help = True\n"})
+    errors = check_range(root, main_head, bad_head)
+    assert any("不符合 Conventional Commits" in error for error in errors), errors
+
+
+def test_main_push_does_not_exclude_its_own_head_from_validation(repo, tmp_path):
+    root, base = repo
+    head = commit(root, "更新座位搜索", {"app/m1/search.py": "value = 1\n"})
+    git(root, "update-ref", "refs/remotes/origin/main", head)
+    event_path = tmp_path / "main-push-event.json"
+    event_path.write_text(
+        json.dumps(
+            {
+                "ref": "refs/heads/main",
+                "before": base,
+                "after": head,
+                "repository": {"default_branch": "main"},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    errors, _ = _event_check("push", event_path, root)
+
+    assert any("不符合 Conventional Commits" in error for error in errors), errors
+
+
+def test_push_increment_still_rejects_multiple_groups_after_main_sync(repo, tmp_path):
+    root, initial = repo
+    before = commit(
+        root,
+        "feat(m3): 增加报修入口",
+        {"app/m3/report.py": "route = 'report'\n"},
+    )
+    git(root, "update-ref", "refs/remotes/origin/main", initial)
+    git(root, "checkout", "-b", "m3/local-035-seat-reporting", before)
+    commit(root, "feat(m1): 增加搜索", {"app/m1/search.py": "value = 1\n"})
+    commit(root, "feat(m2): 增加申请", {"app/m2/apply.py": "value = 1\n"})
+    git(root, "rm", "app/m1/search.py")
+    git(root, "commit", "-m", "revert(m1): 撤回搜索改动")
+    git(root, "rm", "app/m2/apply.py")
+    git(root, "commit", "-m", "revert(m2): 撤回申请改动")
+    after = git(root, "rev-parse", "HEAD")
+
+    event_path = tmp_path / "mixed-push-event.json"
+    event_path.write_text(
+        json.dumps(
+            {
+                "ref": "refs/heads/m3/local-035-seat-reporting",
+                "before": before,
+                "after": after,
+                "repository": {"default_branch": "main"},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    errors, _ = _event_check("push", event_path, root)
+
+    assert any("只能包含一个模块组" in error for error in errors), errors
