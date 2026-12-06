@@ -98,6 +98,8 @@ test("M1-R08再约沿用服务端历史 seat 且只提交新时段", async () =>
     window: { confirm: () => true },
     setTimeout,
     clearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
   });
   await flush();
 
@@ -121,4 +123,119 @@ test("M1-R08再约沿用服务端历史 seat 且只提交新时段", async () =>
   assert.deepEqual(Object.keys(JSON.parse(rebookCall.options.body)).sort(), ["end_at", "start_at"]);
   assert.match(byId("booking-status").textContent, /再约成功，新预约编号 72/);
   assert.match(byId("history-status").textContent, /共 2 条预约/);
+});
+
+test("M1-R05按时刷新提醒并对每个阶段只显示一次浏览器通知", async () => {
+  const elements = new Map();
+  const byId = id => {
+    if (!elements.has(id)) elements.set(id, new Element(id));
+    return elements.get(id);
+  };
+  const reminders = [{ reservation_id: 91, seat_id: 8, kind: "UPCOMING" }];
+  const notifications = [];
+  const intervals = [];
+  const stored = new Map();
+  const calls = [];
+  class NotificationApi {
+    static permission = "default";
+    static prompts = 0;
+    static async requestPermission() {
+      this.prompts += 1;
+      this.permission = "granted";
+      return this.permission;
+    }
+    constructor(title, options) {
+      notifications.push({ title, options });
+    }
+  }
+  const fetcher = async url => {
+    calls.push(url);
+    if (url === "/m1/rooms") return response(200, []);
+    if (url === "/m1/reservation-reminders") return response(200, reminders);
+    throw new Error(`unexpected request ${url}`);
+  };
+  byId("search").submitButton = new Element("button");
+
+  runInNewContext(readFileSync("web/assets/m1/booking.js", "utf8"), {
+    document: { getElementById: byId, createElement: tag => new Element(tag) },
+    fetch: fetcher,
+    Option,
+    Event,
+    Intl,
+    Date,
+    URLSearchParams,
+    Notification: NotificationApi,
+    localStorage: {
+      getItem: key => stored.get(key) ?? null,
+      setItem: (key, value) => stored.set(key, value),
+    },
+    window: { confirm: () => true },
+    setTimeout,
+    clearTimeout,
+    setInterval: (callback, delay) => {
+      intervals.push({ callback, delay });
+      return intervals.length;
+    },
+    clearInterval: () => {},
+  });
+  for (let i = 0; i < 5; i += 1) await flush();
+
+  assert.equal(intervals.length, 1);
+  assert.equal(intervals[0].delay, 60_000);
+  assert.equal(byId("reminders").children.length, 1);
+  assert.equal(notifications.length, 0);
+  assert.equal(NotificationApi.prompts, 0);
+
+  await byId("enable-desktop-reminders").listeners.click();
+  assert.equal(NotificationApi.prompts, 1);
+  assert.equal(notifications.length, 1);
+  assert.match(notifications[0].options.body, /预约 91/);
+
+  intervals[0].callback();
+  for (let i = 0; i < 3; i += 1) await flush();
+  intervals[0].callback();
+  for (let i = 0; i < 3; i += 1) await flush();
+  assert.equal(notifications.length, 1);
+
+  reminders[0] = { reservation_id: 91, seat_id: 8, kind: "CHECK_IN_DUE" };
+  intervals[0].callback();
+  for (let i = 0; i < 3; i += 1) await flush();
+  assert.equal(notifications.length, 2);
+  assert.equal(calls.filter(url => url === "/m1/reservation-reminders").length, 5);
+});
+
+test("M1-R05浏览器不支持桌面通知时仍显示站内提醒", async () => {
+  const elements = new Map();
+  const byId = id => {
+    if (!elements.has(id)) elements.set(id, new Element(id));
+    return elements.get(id);
+  };
+  const fetcher = async url => {
+    if (url === "/m1/rooms") return response(200, []);
+    if (url === "/m1/reservation-reminders") {
+      return response(200, [{ reservation_id: 92, seat_id: 9, kind: "CHECK_IN_DUE" }]);
+    }
+    throw new Error(`unexpected request ${url}`);
+  };
+  byId("search").submitButton = new Element("button");
+  runInNewContext(readFileSync("web/assets/m1/booking.js", "utf8"), {
+    document: { getElementById: byId, createElement: tag => new Element(tag) },
+    fetch: fetcher,
+    Option,
+    Event,
+    Intl,
+    Date,
+    URLSearchParams,
+    window: { confirm: () => true },
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
+  });
+  for (let i = 0; i < 5; i += 1) await flush();
+
+  assert.equal(byId("reminders").children.length, 1);
+  await byId("enable-desktop-reminders").listeners.click();
+  assert.match(byId("reminders-permission-status").textContent, /不支持桌面提醒/);
+  assert.equal(byId("reminders").children.length, 1);
 });
