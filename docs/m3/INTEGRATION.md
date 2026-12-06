@@ -1,8 +1,8 @@
 # M3 整合交接（唯一维护入口）
 
-2026-12-05 LOCAL-035 G3 候选实现：V8 为 `repair_order` 增加可空 `seat_id` 外键；`GET /m3/rooms/{room_id}/seats` 使用 D 只读 adapter 返回可报修座位，创建工单时在写事务内复核座位归属与可用性，历史房间工单保留 NULL；本人、派单、受理列表和详情返回座位位置。报修页允许选择座位。跨组 schema/API 评审及 PR CI、真实账号/浏览器验收待完成。详见 [LOCAL-035](../specs/LOCAL-035-m3-seat-reporting.md)。
+2026-12-05 LOCAL-035 G3 候选实现：V8 为 `repair_order` 增加可空 `seat_id` 外键，保留房间级报修及既有历史工单。报修页通过 `GET /m3/rooms/{room_id}/seats` 取得启用座位的 `id/label/location/has_power`；`POST /m3/work-orders` 接受可选 `seat_id`，空值表示房间级报修，创建响应、本人/派单/受理列表及可见详情返回 `seat_id/seat_label/seat_location`。服务在同一写事务内通过 D 只读 adapter 复核座位仍启用且属于所选房间；不匹配时拒绝并且不创建工单。新增外键及 D adapter 消费契约仍需跨组评审，真实账号/浏览器验收待完成。详见 [LOCAL-035](../specs/LOCAL-035-m3-seat-reporting.md)。
 
-2026-12-05 LOCAL-033 已随 PR #53 合入：D-R03 V7 在 V1–V6 后新增 building、department、seat 表；显式种子创建虚构楼宇、院系及 36 个演示座位。空间 CRUD API 与 M1 只读 adapter 已在 G3 模块中。`app.main` 挂载与 M1 adapter 注入由 PR #54 处理（CI 已通过，待人工评审）；M1 的院系过滤尚未接入。详见 [LOCAL-033](../specs/LOCAL-033-d-r03-space-master-data.md)。
+2026-12-06 状态更新：LOCAL-033 的 D-R03 V7 schema、显式种子、空间 CRUD API 与 M1 只读 adapter 已随 PR #53 合入；`app.main` 挂载及 adapter 注入已随 PR #54 合入。M1 搜索和预约的院系过滤尚未接入。详见 [LOCAL-033](../specs/LOCAL-033-d-r03-space-master-data.md)。
 
 2026-12-05 LOCAL-023 更新：开放报修人对本人待验收工单的验收与驳回。`POST /m3/work-orders/{order_id}/accept` 接受可选 `rating`（严格 1–5 整数，省略或 null 表示不评价），状态 `PENDING_ACCEPTANCE → DONE`；`POST /m3/work-orders/{order_id}/reject` 必须为空 JSON `{}`，状态退回 `IN_REPAIR` 并清空完工/验收/评价字段。两动作都要求 ACTIVE、`repair:report` 且事务内确认当前用户为报修人；详情新增只读 `can_accept`/`can_reject`，详情页据此显示验收控件。无需新迁移。真实账号与浏览器验收仍待执行。详见 [LOCAL-023](../specs/LOCAL-023-m3-acceptance.md)。
 
