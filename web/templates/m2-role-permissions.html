@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>角色权限设置 · 校园资源服务平台</title>
+  <link rel="stylesheet" href="/assets/m2.css">
+</head>
+<body>
+  <header class="m2">
+    <h1>角色权限设置</h1>
+    <p>仅管理员可修改角色授权。内置 admin 角色保持固定。<a href="/m2/approve">返回审批台</a></p>
+  </header>
+  <main class="m2">
+    <section class="card" id="role-permissions" aria-labelledby="role-heading">
+      <h2 id="role-heading">选择角色</h2>
+      <label for="role-select">角色</label>
+      <select id="role-select" disabled></select>
+      <fieldset id="permission-list" disabled>
+        <legend>权限</legend>
+      </fieldset>
+      <button id="save-role-permissions" type="button" disabled>保存权限</button>
+      <p id="role-permissions-feedback" class="feedback" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <script src="/assets/d/auth/roles.js" defer></script>
+</body>
+</html>
