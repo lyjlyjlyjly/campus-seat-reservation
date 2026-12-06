@@ -4,6 +4,7 @@ from pathlib import Path
 import sqlite3
 
 from app.common.db import connect_database
+from app.d.audit import record_event
 from app.d.spaces.adapter import adapter as spaces_adapter
 from app.m3.errors import ReportError
 from app.m3.models import (
@@ -403,6 +404,7 @@ def assign_order(database_path: Path, user_id: int, raw_order_id: str, payload: 
         )
         if updated is None:
             raise RuntimeError("派单后无法读取工单")
+        record_event(connection, user_id, "m3.work_order.assigned", "work_order", order_id)
     return updated  # COMMIT 完成后返回；提交错误由上下文回滚并抛出。
 
 
@@ -435,4 +437,5 @@ def reassign_order(database_path: Path, user_id: int, raw_order_id: str, payload
         )
         if updated is None:
             raise RuntimeError("重新指派后无法读取工单")
+        record_event(connection, user_id, "m3.work_order.reassigned", "work_order", order_id)
     return updated  # COMMIT 完成后返回；提交错误由上下文回滚并抛出。

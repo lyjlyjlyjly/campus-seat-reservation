@@ -1,5 +1,7 @@
 # M3 整合交接（唯一维护入口）
 
+2026-12-06 LOCAL-054：PR #70 已由合并提交 `f10635d` 接入 main，提供 G2 `record_event` API；本分支仅为初次派单和重新派单在同一事务追加 `m3.work_order.assigned` / `m3.work_order.reassigned` 事件，审计写入失败须回滚工单更新。当前只做本地提交，按组件顺序另行安排发布。详见 [LOCAL-054](../specs/LOCAL-054-m3-d-r05-audit.md)。
+
 2026-12-05 LOCAL-035 G3 候选实现：V8 为 `repair_order` 增加可空 `seat_id` 外键，保留房间级报修及既有历史工单。报修页通过 `GET /m3/rooms/{room_id}/seats` 取得启用座位的 `id/label/location/has_power`；`POST /m3/work-orders` 接受可选 `seat_id`，空值表示房间级报修，创建响应、本人/派单/受理列表及可见详情返回 `seat_id/seat_label/seat_location`。服务在同一写事务内通过 D 只读 adapter 复核座位仍启用且属于所选房间；不匹配时拒绝并且不创建工单。新增外键及 D adapter 消费契约仍需跨组评审，真实账号/浏览器验收待完成。详见 [LOCAL-035](../specs/LOCAL-035-m3-seat-reporting.md)。
 
 2026-12-06 状态更新：LOCAL-033 的 D-R03 V7 schema、显式种子、空间 CRUD API 与 M1 只读 adapter 已随 PR #53 合入；`app.main` 挂载及 adapter 注入已随 PR #54 合入。M1 搜索和预约的院系过滤尚未接入。详见 [LOCAL-033](../specs/LOCAL-033-d-r03-space-master-data.md)。
