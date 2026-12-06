@@ -23,7 +23,7 @@ LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线�
 ## 当前能力与边界
 
 - **M3 已发布模块代码覆盖房间创建、本人查询、手动派单、本人受理、开始维修、提交完工、报修人验收/驳回评价及正式工单迁移；LOCAL-018 增加维修开始前重新指派，LOCAL-022 增加维修中→待验收，LOCAL-023 增加待验收→完成/维修中。** 模块代码合入和 CI 成功不等于真实账号流程、浏览器或公共契约已验收。
-- 完整迁移链当前版本为 `schema_version=11`：V1–V8 创建账号、权限、工单、M1 预约与 D-R03 主数据，V9 增加账号院系范围，V10 登记 M1 权限，LOCAL-047 的 V11 为每张工单的派单和维修阶段新增唯一升级审计事件表，已随 PR #66 合入。PR #66 的 review 列表为空，独立跨组 schema review 尚未记录。LOCAL-049 候选增加运行扫描、受限管理端查询、幂等 CLI 与 systemd timer 模板；迁移测试使用完整迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
+- 完整迁移链当前版本为 `schema_version=11`：V1–V8 创建账号、权限、工单、M1 预约与 D-R03 主数据，V9 增加账号院系范围，V10 登记 M1 权限，LOCAL-047 的 V11 为每张工单的派单和维修阶段新增唯一升级审计事件表，已随 PR #66 合入。PR #66 的 review 列表为空，独立跨组 schema review 尚未记录。LOCAL-049 的扫描、受限管理端查询、幂等 CLI 与 systemd timer 模板已提交 PR [#67](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/67)，该 PR 的 GitHub CI/审阅待完成；迁移测试使用完整迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
 - G2 的 `current_user`、会话路由及登录页面已随 PR #28 合入；V3 已提供正式 repair 权限映射，真实账号端到端验收仍待完成。
 - 状态规则与报修文本规范化已分别随 PR #29、#30 接入派单/开始维修和报修模型；相关模块验证记录见 [LOCAL-014](../specs/LOCAL-014-m3-state-rule-integration.md) 与 [LOCAL-015](../specs/LOCAL-015-m3-report-text-normalizer.md)。
 - 维修中工单可由实际受理人提交为待验收（LOCAL-022）；报修人可验收通过（可选 1–5 星评价）或驳回返修（LOCAL-023），`DONE` 已可达。座位报修由 LOCAL-035 在候选分支实现；超时事件扫描与管理员查询由 LOCAL-049 候选实现，真实 Linux timer 部署仍待验收；M3→M1 写回仍未实现。维修开始前的重新指派由 LOCAL-018 单独交付。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
@@ -240,7 +240,7 @@ M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与�
 | M3-R03 / M3-R05 | 008 提供 ASSIGNED → IN_REPAIR，LOCAL-022 提供 IN_REPAIR → PENDING_ACCEPTANCE，LOCAL-023 提供 PENDING_ACCEPTANCE → DONE/IN_REPAIR 及 1–5 星评价；模块与本地测试完成，真实账号流程和人工验收仍未执行，不标记整条业务链完成 |
 | D-R01 / D-R02 / D-R03 / D-R04 | 分别由认证、权限、空间/迁移及公共页面负责人记录真实接入、初始化和页面验收。M3 只提供依赖及本模块证据，不据此宣称公共层整体完成 |
 | 行为与故意破坏实验、schema 演进演示 | 引用 [006 spec](../specs/M3-LOCAL-006-order-queries.md) 的隔离破坏→失败→恢复记录；正式空库重放与 V1 升级行为证据见 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md)，课程演示与人工验收仍待完成 |
-| M3-R04/R05/R06 及 R01 座位、R03 后续状态 | M3-R04 的 V11 随 PR #66 合入，扫描与受限查询见 LOCAL-049 候选；LOCAL-049 尚未合入，PR CI 与人工验收待记录，Linux timer 未部署。R05 模块能力见 LOCAL-023；R06 仍延期；座位报修验收与跨模块写回仍未完成 |
+| M3-R04/R05/R06 及 R01 座位、R03 后续状态 | M3-R04 的 V11 随 PR #66 合入；扫描与受限查询见 PR [#67](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/67)，GitHub CI 与人工验收待记录，Linux timer 未部署。R05 模块能力见 LOCAL-023；R06 仍延期；座位报修验收与跨模块写回仍未完成 |
 
 ## 可复现验证与接入后清单
 

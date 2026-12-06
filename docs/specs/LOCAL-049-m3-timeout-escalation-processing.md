@@ -64,4 +64,4 @@
 - `git diff --cached --check`：提交前通过。
 - `python scripts/ci.py`：通过责任组/Conventional Commits、Notes、Python 编译和全仓行为测试；725 passed，171.82 秒，保留 2 条现有依赖弃用警告。
 - `systemd-analyze verify`、Linux service 启动及真实浏览器/账号验收：未运行；当前为 Windows 环境，没有目标 Linux 主机、部署账号或真实登录环境。
-- GitHub PR CI 与人工审阅：待 PR 创建后确认；V11 独立跨组 schema review 尚无 GitHub review 记录。
+- PR [#67](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/67) 已创建；最新 head 的 GitHub CI 与人工审阅待完成。V11 独立跨组 schema review 尚无 GitHub review 记录。
