@@ -5,7 +5,7 @@ import sqlite3
 
 import pytest
 
-from app.bootstrap import MIGRATIONS_DIR, initialize_database
+from app.bootstrap import MIGRATIONS_DIR, find_migrations, initialize_database
 from app.common.db import connect_database
 
 
@@ -17,6 +17,7 @@ V5_TABLES = {
 }
 V6_TABLES = {"m1_room_block"}
 V7_TABLES = {"building", "department", "seat"}
+LATEST_SCHEMA_VERSION = len(find_migrations(MIGRATIONS_DIR))
 
 
 def _rows(database, table):
@@ -40,9 +41,9 @@ def _rows(database, table):
 def test_m1_r03_v5_empty_database_installs_all_formal_tables(tmp_path):
     database = tmp_path / "empty.sqlite3"
 
-    assert initialize_database(database) == 11
+    assert initialize_database(database) == LATEST_SCHEMA_VERSION
     with connect_database(database, read_only=True) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == LATEST_SCHEMA_VERSION
         tables = {
             row[0]
             for row in connection.execute(
@@ -91,7 +92,7 @@ def test_m1_r03_v5_upgrade_from_v4_preserves_existing_rows_and_replays(tmp_path)
     before = {table: _rows(database, table) for table in (
         "app_user", "room", "room_application", "repair_order"
     )}
-    assert initialize_database(database) == 11
+    assert initialize_database(database) == LATEST_SCHEMA_VERSION
     assert {table: _rows(database, table) for table in before} == before
     with connect_database(database, read_only=True) as connection:
         assert connection.execute("SELECT seat_id FROM repair_order WHERE id=30").fetchone()[0] is None
@@ -120,7 +121,7 @@ def test_m1_r03_v5_upgrade_from_v4_preserves_existing_rows_and_replays(tmp_path)
     saved_hours = _rows(database, "m1_room_opening_hours")
     saved_holds = _rows(database, "m1_maintenance_hold")
     for _ in range(2):
-        assert initialize_database(database) == 11
+        assert initialize_database(database) == LATEST_SCHEMA_VERSION
         assert {table: _rows(database, table) for table in before} == before
         assert _rows(database, "reservation") == saved_reservations
         assert _rows(database, "reservation_status_history") == saved_history
@@ -130,7 +131,7 @@ def test_m1_r03_v5_upgrade_from_v4_preserves_existing_rows_and_replays(tmp_path)
 
 def test_m1_r03_v5_foreign_keys_and_checks_reject_invalid_rows(tmp_path):
     database = tmp_path / "constraints.sqlite3"
-    assert initialize_database(database) == 11
+    assert initialize_database(database) == LATEST_SCHEMA_VERSION
     with connect_database(database) as connection:
         connection.execute(
             "INSERT INTO app_user (id, username, password_hash, display_name) "
