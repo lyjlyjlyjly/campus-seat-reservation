@@ -3,6 +3,8 @@
 import hashlib
 from pathlib import Path
 import shutil
+from threading import Thread
+import time
 
 import pytest
 
@@ -111,3 +113,39 @@ def report_client(report_app):
 
     with TestClient(report_app) as client:
         yield client
+
+
+@pytest.fixture
+def m1_uvicorn_server(database, monkeypatch):
+    """为 M3→M1 接口测试启动真实 Uvicorn loopback 服务。"""
+    import uvicorn
+
+    from app.common.config import Settings
+    from app.main import create_app
+
+    token = "m3-test-maintenance-token-with-32-bytes-minimum"
+    monkeypatch.setenv("CAMPUS_M1_MAINTENANCE_TOKEN", token)
+    monkeypatch.delenv("CAMPUS_M1_INTERNAL_TOKEN", raising=False)
+    application = create_app(Settings(database_path=database, version="m3-m1-http-test"))
+    server = uvicorn.Server(uvicorn.Config(
+        application, host="127.0.0.1", port=0, log_level="critical", access_log=False,
+    ))
+    thread = Thread(target=server.run, name="m1-test-uvicorn", daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    try:
+        while not server.started and time.monotonic() < deadline:
+            if not thread.is_alive():
+                raise RuntimeError("测试用 Uvicorn 未能启动")
+            time.sleep(0.01)
+        if not server.started or not server.servers:
+            raise RuntimeError("测试用 Uvicorn 启动超时")
+        port = server.servers[0].sockets[0].getsockname()[1]
+        base_url = f"http://127.0.0.1:{port}"
+        monkeypatch.setenv("CAMPUS_M1_BASE_URL", base_url)
+        yield {"app": application, "base_url": base_url, "token": token}
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        if thread.is_alive():
+            raise RuntimeError("测试用 Uvicorn 未能停止")

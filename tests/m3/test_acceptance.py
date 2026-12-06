@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.common.config import Settings
 from app.common.db import connect_database
 from app.main import create_app
+from app.m3 import m1_maintenance
 from app.m3.identity import authenticated_reporter
 from app.m3.repository import get_repair_order
 
@@ -41,7 +42,9 @@ def acceptance_identity():
 
 
 @pytest.fixture
-def acceptance_app(database, acceptance_data, acceptance_identity):
+def acceptance_app(database, acceptance_data, acceptance_identity, monkeypatch):
+    # M1 是独立 HTTP 依赖；成功/失败同步与重试由真实 Uvicorn 用例覆盖。
+    monkeypatch.setattr(m1_maintenance, 'release_order', lambda *_args: None)
     app = create_app(Settings(database_path=database, version='m3-acceptance-test'))
     app.dependency_overrides[authenticated_reporter] = lambda: acceptance_identity['id']
     return app

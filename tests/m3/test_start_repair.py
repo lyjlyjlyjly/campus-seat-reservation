@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException
 from app.common.config import Settings
 from app.common.db import connect_database
 from app.main import create_app
+from app.m3 import m1_maintenance
 from app.m3 import identity as m3_identity
 from app.m3.identity import authenticated_reporter
 from app.m3.repository import get_repair_order
@@ -55,7 +56,10 @@ def start_identity():
 
 
 @pytest.fixture
-def start_app(database, start_data, start_identity):
+def start_app(database, start_data, start_identity, monkeypatch):
+    # M3 行为用例把 M1 视为独立 HTTP 依赖；真实互调由端到端用例单独覆盖。
+    monkeypatch.setattr(m1_maintenance, 'hold_order', lambda *_args: None)
+    monkeypatch.setattr(m1_maintenance, 'release_order', lambda *_args: None)
     app=create_app(Settings(database_path=database,version='m3-start-test'))
     app.dependency_overrides[authenticated_reporter]=lambda: start_identity['id']
     return app
@@ -226,8 +230,9 @@ def test_m3_r03_duplicate_start_never_changes_first_time(start_client,start_data
     before=snapshot(database)
     for name in ['own','repair']:
         result=start(start_client,start_data[name])
-        assert result.status_code==409 and result.json()['error']=='conflict'
-        assert result.json()['message']=='工单状态已变化，仅已派单工单可以开始维修，请重新查询'
+        assert result.status_code==200 and result.json()['status']=='IN_REPAIR'
+        assert result.json()=={key:get_repair_order(database,start_data[name])[key]
+                               for key in ['id','status','started_at','updated_at']}
     assert snapshot(database)==before
 
 
@@ -241,11 +246,11 @@ def test_m3_r03_two_real_connections_start_at_most_once(start_app,start_data,dat
     with ThreadPoolExecutor(max_workers=2) as executor:
         results=list(executor.map(compete,[1,2]))
     winners=[data for status,data in results if status==200]
-    assert len(winners)==1 and all(status in (200,409,503) for status,_ in results)
+    assert len(winners)==2 and all(status==200 for status,_ in results)
     saved=get_repair_order(database,start_data['own'])
     assert winners[0]=={key:saved[key] for key in ['id','status','started_at','updated_at']}
     with TestClient(start_app) as client:
-        assert start(client,start_data['own']).status_code==409
+        assert start(client,start_data['own']).status_code==200
     assert get_repair_order(database,start_data['own'])==saved
 
 
@@ -272,7 +277,9 @@ def test_m3_r03_real_update_and_commit_failures_rollback(start_client,start_data
 
 
 @pytest.mark.parametrize('phase',['begin','commit'])
-def test_m3_r03_real_database_lock_is_503_and_rolls_back(start_client,start_data,database,phase):
+def test_m3_r03_real_database_lock_is_503_and_rolls_back(
+    start_client,start_data,database,phase,
+):
     before=snapshot(database)
     with connect_database(database) as blocker:
         blocker.execute('BEGIN IMMEDIATE' if phase=='begin' else 'BEGIN')

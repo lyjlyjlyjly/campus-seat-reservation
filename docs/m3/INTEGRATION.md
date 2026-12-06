@@ -1,5 +1,7 @@
 # M3 整合交接（唯一维护入口）
 
+2026-12-06 LOCAL-058 候选实现：开始维修前关闭 M3 只读连接，再经 loopback HTTP 请求 M1 建立幂等维修占用；占用确认后才提交 `IN_REPAIR`。报修人验收提交 `DONE` 后调用 M1 释放，占用失败时保存明确错误并允许相同验收请求重试。专用配置为 `CAMPUS_M1_BASE_URL`（默认 `http://127.0.0.1:8000`）与 `CAMPUS_M1_MAINTENANCE_TOKEN`；客户端禁用环境代理。G3 全套 484 项测试和组合两组提交后的全仓 749 项测试通过。G1 接收端 PR #75 已于 2026-12-06 合入；G3 调用端的跨组评审与独立 PR 待完成。当前记录为用户授权下的 G3 候选实现，不代表跨组评审已完成。详见 [LOCAL-058](../specs/LOCAL-058-m3-maintenance-http.md) 与 [LOCAL-057](../specs/LOCAL-057-m1-maintenance-seat-api.md)。
+
 2026-12-06 LOCAL-054：PR #70 已由合并提交 `f10635d` 接入 main，提供 G2 `record_event` API；本分支仅为初次派单和重新派单在同一事务追加 `m3.work_order.assigned` / `m3.work_order.reassigned` 事件，审计写入失败须回滚工单更新。当前只做本地提交，按组件顺序另行安排发布。详见 [LOCAL-054](../specs/LOCAL-054-m3-d-r05-audit.md)。
 
 2026-12-05 LOCAL-035 G3 候选实现：V8 为 `repair_order` 增加可空 `seat_id` 外键，保留房间级报修及既有历史工单。报修页通过 `GET /m3/rooms/{room_id}/seats` 取得启用座位的 `id/label/location/has_power`；`POST /m3/work-orders` 接受可选 `seat_id`，空值表示房间级报修，创建响应、本人/派单/受理列表及可见详情返回 `seat_id/seat_label/seat_location`。服务在同一写事务内通过 D 只读 adapter 复核座位仍启用且属于所选房间；不匹配时拒绝并且不创建工单。新增外键及 D adapter 消费契约仍需跨组评审，真实账号/浏览器验收待完成。详见 [LOCAL-035](../specs/LOCAL-035-m3-seat-reporting.md)。
@@ -28,7 +30,7 @@ LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线�
 - 完整迁移链当前版本为 `schema_version=11`：V1–V8 创建账号、权限、工单、M1 预约与 D-R03 主数据，V9 增加账号院系范围，V10 登记 M1 权限，LOCAL-047 的 V11 为每张工单的派单和维修阶段新增唯一升级审计事件表，已随 PR #66 合入。PR #66 的 review 列表为空，独立跨组 schema review 尚未记录。LOCAL-049 的扫描、受限管理端查询、幂等 CLI 与 systemd timer 模板已提交 PR [#67](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/67)，实现提交 head `e015460` 的两项 GitHub CI 检查通过，人工审阅待完成；迁移测试使用完整迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
 - G2 的 `current_user`、会话路由及登录页面已随 PR #28 合入；V3 已提供正式 repair 权限映射，真实账号端到端验收仍待完成。
 - 状态规则与报修文本规范化已分别随 PR #29、#30 接入派单/开始维修和报修模型；相关模块验证记录见 [LOCAL-014](../specs/LOCAL-014-m3-state-rule-integration.md) 与 [LOCAL-015](../specs/LOCAL-015-m3-report-text-normalizer.md)。
-- 维修中工单可由实际受理人提交为待验收（LOCAL-022）；报修人可验收通过（可选 1–5 星评价）或驳回返修（LOCAL-023），`DONE` 已可达。座位报修由 LOCAL-035 在候选分支实现；超时事件扫描与管理员查询由 LOCAL-049 候选实现，真实 Linux timer 部署仍待验收；M3→M1 写回仍未实现。维修开始前的重新指派由 LOCAL-018 单独交付。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
+- 维修中工单可由实际受理人提交为待验收（LOCAL-022）；报修人可验收通过（可选 1–5 星评价）或驳回返修（LOCAL-023），`DONE` 已可达。座位报修由 LOCAL-035 在候选分支实现；超时事件扫描与管理员查询由 LOCAL-049 候选实现，真实 Linux timer 部署仍待验收；M3→M1 HTTP 调用由 LOCAL-058 在候选分支实现，跨组评审及 PR 待完成。维修开始前的重新指派由 LOCAL-018 单独交付。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
 
 ### M3-R04：超时升级扫描与查询（LOCAL-049）
 
