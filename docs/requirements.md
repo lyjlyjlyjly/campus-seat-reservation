@@ -6,7 +6,7 @@
 
 ## 当前整合状态
 
-main 已包含共享 V1 schema、G2 登录会话与 M2 申请审批、M3 工单各阶段、M1 预约与整教室占用，以及 D-R03 的 V7 空间主数据（PR #53 于 2026-12-05 合入）。LOCAL-034 挂载 `/d/spaces`；应用启动时仅在数据库已完成 V7 后才将 D adapter 注入 M1。用户院系过滤、真实账号联调和浏览器人工验收仍待完成。
+main 已包含共享 V1 schema、G2 登录会话与 M2 申请审批、M3 工单各阶段、M1 预约与整教室占用，以及 D-R03 的 V7 空间主数据（PR #53 于 2026-12-05 合入）。PR #54 已挂载 `/d/spaces` 并在 V7 可用时向 M1 注入 D adapter。LOCAL-038 的 G3 阶段在本候选 PR 中增加可选用户院系字段和只读可见范围 adapter；须经 G1/G2 评审后再合入，G2 会话字段与 G1 院系过滤仍待后续独立 PR。真实账号联调和浏览器人工验收仍待完成。
 
 此前整合批次及其 PR/CI 记录见 [LOCAL-010](specs/LOCAL-010-branch-integration.md)；本次 G2 候选分支的范围与待验收项见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)。源码合入和 CI 通过不代表公共契约已批准或人工验收完成。
 
@@ -21,7 +21,7 @@ main 已包含共享 V1 schema、G2 登录会话与 M2 申请审批、M3 工单�
 
 | ID | 需求 | Given–When–Then 验收 | 本轮安排 | 实现 / 测试 / PR |
 |---|---|---|---|---|
-| M1-R01 | 自习室、开放时间与院系管理 | Given 管理员及房间主数据，When 配置开放时间和院系限制，Then 搜索与预约遵循配置且普通用户不能更改。 | 开放时段配置与 D-R03 空间主数据已实现；V7 数据库经 LOCAL-034 应用装配后可供 M1 读取。用户院系身份过滤与普通用户浏览器验收待完成 | [开放时段配置](specs/M1-LOCAL-012-opening-hours.md) / [D-R03](specs/LOCAL-033-d-r03-space-master-data.md) / [应用接入](specs/LOCAL-034-spaces-route-mount.md)
+| M1-R01 | 自习室、开放时间与院系管理 | Given 管理员及房间主数据，When 配置开放时间和院系限制，Then 搜索与预约遵循配置且普通用户不能更改。 | 开放时段配置、D-R03 V7 主数据及 LOCAL-034 应用接入已合入；LOCAL-038 G3 候选增加 V9 用户院系字段和 D 可见范围 adapter，待 G1/G2 评审；G2 会话院系与 G1 查询/预约拒绝路径尚未实现 | [开放时段配置](specs/M1-LOCAL-012-opening-hours.md) / [D-R03](specs/LOCAL-033-d-r03-space-master-data.md) / [应用接入](specs/LOCAL-034-spaces-route-mount.md) / [院系访问规格](specs/LOCAL-038-m1-department-visibility.md)
 | M1-R02 | 配置教室/运营角色权限 | Given 管理员与权限项，When 变更角色授权，Then 相关接口按新授权允许或拒绝。 | 延期 R1；本轮仅固定角色 | — |
 | M1-R03 | 整点预约、最多 4 小时 | Given 可预约座位和开放时段，When 提交整点 1–4 小时且无冲突的预约，Then 保存；非整点、超过上限、结束不晚于开始或冲突时拒绝且不新增记录。 | 核心规则与正式迁移已实现；LOCAL-034 在应用启动检测到 V7 后注入 D adapter，M1 API 可读取正式座位主数据；浏览器人工验收待完成 | [模块实现](../app/m1/reservations.py) / [行为测试](../tests/m1/test_reservations.py) / [迁移与适配器](specs/LOCAL-033-d-r03-space-master-data.md) / [应用接入](specs/LOCAL-034-spaces-route-mount.md)
 | M1-R04 | 每室每日动态码签到 | Given 有效预约和当日教室编码，When 输入匹配编码，Then 完成签到；错误编码或非本人预约被拒绝。 | 延期 R1 | [内部服务与测试](specs/M1-LOCAL-008-attendance.md) / [本人签到入口与运维命令](specs/M1-LOCAL-009-check-in-entry.md) / [教室码展示](specs/M1-LOCAL-010-operations.md)，待真实账号验收 |
@@ -47,7 +47,7 @@ main 已包含共享 V1 schema、G2 登录会话与 M2 申请审批、M3 工单�
 
 | ID | 需求 | Given–When–Then 验收 | 本轮安排 | 实现 / 测试 / PR |
 |---|---|---|---|---|
-| M3-R01 | 文字报修 | Given 登录用户和有效房间/座位，When 提交类型及描述，Then 创建 REPORTED 工单；未知位置、缺少必填信息时拒绝。 | 房间报修已合入；LOCAL-035 可选座位关联与 V8 兼容迁移的实现已提交 PR #55，待人工评审；图片、真实账号联调和浏览器验收仍待完成 | [正式迁移与验证](specs/LOCAL-016-m3-repair-order-migration.md)、[权限初始化](specs/LOCAL-021-m3-repair-permissions.md)、[创建](specs/M3-LOCAL-005-report-create.md)、[本人查询](specs/M3-LOCAL-006-order-queries.md)、[座位报修](specs/LOCAL-035-m3-seat-reporting.md) |
+| M3-R01 | 文字报修 | Given 登录用户和有效房间/座位，When 提交类型及描述，Then 创建 REPORTED 工单；未知位置、缺少必填信息时拒绝。 | 房间/座位报修及 V8 兼容迁移已随 PR #55 于 2026-12-06 合入；图片、真实账号联调和浏览器验收仍待完成 | [正式迁移与验证](specs/LOCAL-016-m3-repair-order-migration.md)、[权限初始化](specs/LOCAL-021-m3-repair-permissions.md)、[创建](specs/M3-LOCAL-005-report-create.md)、[本人查询](specs/M3-LOCAL-006-order-queries.md)、[座位报修](specs/LOCAL-035-m3-seat-reporting.md) |
 | M3-R02 | 手动派单 | Given REPORTED 工单与合法维修人员，When 管理员指派，Then 记录受理人并进入 ASSIGNED；无权限者不能派单。 | 模块源码与正式 V2 工单表已合入（PR #32）；V3 已初始化 `repair:assign`（LOCAL-021）；真实账号联调和人工验收待完成 | [M3-LOCAL-007](specs/M3-LOCAL-007-manual-assignment.md)、[PR #20](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/20)、[LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)、[LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)；人员资格与真实登录仍待联调 |
 | M3-R03 | 工单状态流转 | Given 已派单工单，When 授权人员开始维修，Then ASSIGNED→IN_REPAIR；非法跳转被拒绝且原状态不变。 | 首阶段本人受理、开始维修与状态规则已合入；PR #32 补齐正式工单表；LOCAL-018 增加维修开始前重新指派；V3 初始化 `repair:start`（LOCAL-021）；LOCAL-022 增加 IN_REPAIR→PENDING_ACCEPTANCE 完工提交；LOCAL-023 增加待验收→DONE/IN_REPAIR 的报修人验收与驳回 | [状态规则](specs/M3-LOCAL-002-state-transitions.md)、[开始维修](specs/M3-LOCAL-008-start-repair.md)、[LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)、[LOCAL-018](specs/LOCAL-018-m3-reassignment.md)、[LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)、[LOCAL-022](specs/LOCAL-022-m3-completion.md)、[LOCAL-023](specs/LOCAL-023-m3-acceptance.md)；真实账号流程与人工验收待完成 |
 | M3-R04 | 超时升级 | Given 已超过获准派单/维修时限的工单，When 超时处理，Then 按确认规则升级且可追溯；通知方式待确认。 | 延期 R1 | — |
@@ -60,7 +60,7 @@ main 已包含共享 V1 schema、G2 登录会话与 M2 申请审批、M3 工单�
 |---|---|---|---|---|
 | D-R01 | G2：登录与会话 | Given 虚构演示账号，When 正确登录，Then 设置 HttpOnly Cookie、服务端只存令牌哈希；错误凭据被拒绝，退出后旧会话失效。 | 实现已随 PR #28 合入；真实账号操作与人工验收待完成 | [口令工具 PR #17](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/17)、[会话实现](../app/d/auth/session.py)；整合规格见 [LOCAL-012](specs/LOCAL-012-g2-integration.md) |
 | D-R02 | G2：RBAC | Given 固定角色及权限种子，When 访问受限操作，Then 按当前授权允许/拒绝；管理员调整映射后后续请求立即采用新权限。 | V1 固定角色与 room:* 种子、PR #28 运行时认证及 V3 的五项 `repair:*` 权限已合入；LOCAL-037 已实现非 admin 角色权限映射管理并通过本地验证，远端 PR CI 与 G2/另一组评审待完成 | [数据库 PR #11](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11)；运行时认证见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)；M3 权限接入见 [LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)；[LOCAL-037](specs/LOCAL-037-dynamic-role-permissions.md) |
-| D-R03 | G3：空间主数据 | Given 空业务库，When 初始化及种子各执行两次，Then 虚构楼宇、房间、座位和用户存在且不重复、外键有效。 | LOCAL-033 的 V7 楼宇/院系/座位 schema、幂等演示种子、管理员 CRUD API 与 M1 只读 adapter 已在 G3 PR 分支实现，尚未合入 main；`app.main` 装配及 M1 院系过滤待后续组内 PR | [LOCAL-033](specs/LOCAL-033-d-r03-space-master-data.md)、[V7 迁移](../database/migrations/V7__d_spaces.sql)、[LOCAL-028 契约](specs/LOCAL-028-d-spaces-m1-adapter-contract.md) |
+| D-R03 | G3：空间主数据 | Given 空业务库，When 初始化及种子各执行两次，Then 虚构楼宇、房间、座位和用户存在且不重复、外键有效。 | V7 主数据和管理 API 已随 PR #53 合入，PR #54 已完成路由装配与 M1 adapter 注入；LOCAL-038 G3 候选新增 V9 可选用户院系字段及院系可见范围 adapter，待 G1/G2 公共契约评审，后续 G2/G1 接入分 PR 完成 | [LOCAL-033](specs/LOCAL-033-d-r03-space-master-data.md)、[V7 迁移](../database/migrations/V7__d_spaces.sql)、[LOCAL-028 契约](specs/LOCAL-028-d-spaces-m1-adapter-contract.md)、[院系访问规格](specs/LOCAL-038-m1-department-visibility.md) |
 | D-R04 | G3 约定、三组页面采用：即时提示 | Given 当前操作成功或失败，When 页面收到结果，Then 显示对应提示；不创建异步通知。 | M3 页面反馈随各批次整合；浏览器验收与三组采用待完成 | [M3 交接](m3/INTEGRATION.md)；原日期的 Node/HTTP 记录不替代本轮真实浏览器验收，与课程通知要求的差异仍待确认 |
 | D-R05 | G2：操作审计 | Given 关键管理操作，When 操作完成，Then 记录操作者、时间、对象和动作，不写入密码或会话明文。 | 延期 R1 | — |
 

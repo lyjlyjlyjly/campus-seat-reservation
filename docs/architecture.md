@@ -51,7 +51,7 @@ M3 service 在真实连接中复核 ACTIVE 身份和数据库权限。查询通�
 ## 数据与公共依赖
 
 - D 管房间、座位身份、位置和属性；M1 管预约、可约时段和占用状态。共享一个 SQLite 文件不代表可以跨模块直接写表。
-- 正式迁移链 V1–V5 建立用户、角色/权限、会话、房间、教室申请、M3 工单与 M1 预约/开放时段/维修占用表；V6 增加 M1 整教室占用表，V7（PR #53）增加 D-R03 空间主数据，V8（LOCAL-035）为 M3 工单增加可空的座位引用。演示种子提供虚构楼宇、院系和座位。PR #54 正在挂载空间 API 并向 M1 注入 adapter；PR 合入前 M1 查座/预约 API 仍不可用。M1 院系过滤、V6 来源契约评审仍待完成；后续结构变化必须新增连续版本，详见 [数据库说明](../database/README.md)。
+- 正式迁移链 V1–V5 建立用户、角色/权限、会话、房间、教室申请、M3 工单与 M1 预约/开放时段/维修占用表；V6 增加 M1 整教室占用表，V7（PR #53）增加 D-R03 空间主数据，V8（PR #55）为 M3 工单增加可空的座位引用。PR #54 已挂载空间 API 并向 M1 注入 adapter。LOCAL-038 的 G3 候选以 V9 增加可选 `app_user.department_code` 并扩展 D 只读院系可见范围查询，须经 G1/G2 评审；身份字段接入与 M1 搜索/预约过滤仍由后续 G2/G1 PR 完成。V6 来源契约评审仍待完成；后续 schema 变化必须新增连续版本，详见 [数据库说明](../database/README.md)。
 - M3 工单表的创建位置为 `database/migrations/V2__m3_repair_order.sql`，完工状态重建为 `V4__m3_repair_completion.sql`，报修权限映射为 `V3__m3_repair_permissions.sql`。M3 测试从正式迁移链复制文件到隔离临时目录；`tests/m3/fixtures/V1__init.sql` 保留为早期历史快照，不再参与测试执行。
 - G2 的会话、固定 RBAC、教室申请及页面已随 PR #28 接入；LOCAL-037 在现有角色表上增加管理员权限映射管理。规格见 [G2-LOCAL-001](specs/G2-LOCAL-001-auth-session-rbac.md)、[G2-LOCAL-002](specs/G2-LOCAL-002-room-application.md)、[LOCAL-012](specs/LOCAL-012-g2-integration.md) 与 [LOCAL-037](specs/LOCAL-037-dynamic-role-permissions.md)。接口为 `current_user(request)`/`SessionUser`，认证路径为 `/m2/auth/*`，登录页为 `/m2/login`。
 - M3 的 `repair:report`、`repair:read_own`、`repair:assign`、`repair:read_assigned`、`repair:start` 已由 V3 初始化，并沿用固定角色映射（见 [LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)）。该映射仍是暂定契约，待 G2/迁移负责人评审；模块不自动创建权限或按角色名绕过检查。

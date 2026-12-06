@@ -13,8 +13,77 @@ class SpaceSeat:
     has_power: bool
 
 
+@dataclass(frozen=True)
+class SpaceRoom:
+    id: int
+    name: str
+    capacity: int
+
+
 class SpacesAdapter:
     """与 M1 当前 Spaces / SeatCatalog 协议相容的 D 只读实现。"""
+
+    _VISIBLE_ROOM = """
+        room.is_active = 1
+        AND (room.building_id IS NULL OR building.is_active = 1)
+        AND (
+            room.department_code IS NULL
+            OR (
+                department.is_active = 1
+                AND ? IS NOT NULL
+                AND room.department_code = ?
+            )
+        )
+    """
+
+    @staticmethod
+    def rooms(db: Connection, department_code: str | None) -> list[SpaceRoom]:
+        """返回公共及指定启用院系可见的房间；院系值须来自服务端身份。"""
+        rows = db.execute(
+            f"""SELECT room.id, room.name, room.capacity
+                FROM room
+                LEFT JOIN building ON building.id = room.building_id
+                LEFT JOIN department ON department.code = room.department_code
+                WHERE {SpacesAdapter._VISIBLE_ROOM}
+                ORDER BY room.name COLLATE NOCASE, room.id""",
+            (department_code, department_code),
+        )
+        return [
+            SpaceRoom(id=row["id"], name=row["name"], capacity=row["capacity"])
+            for row in rows
+        ]
+
+    @staticmethod
+    def room_accessible(
+        db: Connection, room_id: int, department_code: str | None
+    ) -> bool:
+        """验证房间和其楼宇/院系启用状态及请求身份院系范围。"""
+        return db.execute(
+            f"""SELECT 1
+                FROM room
+                LEFT JOIN building ON building.id = room.building_id
+                LEFT JOIN department ON department.code = room.department_code
+                WHERE room.id = ? AND {SpacesAdapter._VISIBLE_ROOM}
+                LIMIT 1""",
+            (room_id, department_code, department_code),
+        ).fetchone() is not None
+
+    @staticmethod
+    def seat_accessible(
+        db: Connection, seat_id: int, department_code: str | None
+    ) -> bool:
+        """验证座位启用且隶属当前身份可访问的房间。"""
+        return db.execute(
+            f"""SELECT 1
+                FROM seat
+                JOIN room ON room.id = seat.room_id
+                LEFT JOIN building ON building.id = room.building_id
+                LEFT JOIN department ON department.code = room.department_code
+                WHERE seat.id = ? AND seat.is_active = 1
+                  AND {SpacesAdapter._VISIBLE_ROOM}
+                LIMIT 1""",
+            (seat_id, department_code, department_code),
+        ).fetchone() is not None
 
     @staticmethod
     def seat_ids(db: Connection, room_id: int) -> list[int]:

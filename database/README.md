@@ -1,6 +1,6 @@
 # 数据库初始化
 
-三组共用 SQLite；G3 汇总迁移与演示种子，业务 schema 须先经过受影响组评审。`V1__init.sql` 包含 G2 的账号、角色、权限、会话、教室申请表，以及 M2 依赖的房间最小字段；`V2__m3_repair_order.sql` 增加工单表和索引；`V3__m3_repair_permissions.sql` 初始化五项 `repair:*` 权限与固定角色映射；`V4__m3_repair_completion.sql` 重建工单表，加入待验收/完成状态及完工、验收、评价列；LOCAL-023 已开放报修人验收/驳回，`DONE` 可达；`V5__m1_reservations.sql` 加入预约、状态历史、开放时段及维修占用表；`V6__m1_room_blocks.sql` 安装 M1 整教室占用表；V7 新增 D-R03 楼宇、院系和座位主数据；V8（LOCAL-035）增加 `repair_order.seat_id` 可空外键和查询索引，历史工单继续表示房间级报修。V6 来源字段语义仍需 G1/G2 跨组评审，V8 需其他责任组成员评审。重放完整迁移后 schema 版本为 `8`。
+三组共用 SQLite；G3 汇总迁移与演示种子，业务 schema 须先经过受影响组评审。`V1__init.sql` 包含 G2 的账号、角色、权限、会话、教室申请表，以及 M2 依赖的房间最小字段；`V2__m3_repair_order.sql` 增加工单表和索引；`V3__m3_repair_permissions.sql` 初始化五项 `repair:*` 权限与固定角色映射；`V4__m3_repair_completion.sql` 重建工单表，加入待验收/完成状态及完工、验收、评价列；LOCAL-023 已开放报修人验收/驳回，`DONE` 可达；`V5__m1_reservations.sql` 加入预约、状态历史、开放时段及维修占用表；`V6__m1_room_blocks.sql` 安装 M1 整教室占用表；V7 新增 D-R03 楼宇、院系和座位主数据；V8（PR #55）增加 `repair_order.seat_id` 可空外键和查询索引，历史工单继续表示房间级报修；LOCAL-038 G3 候选 V9 为 `app_user` 增加引用院系目录的可空 `department_code`，旧账号保持 NULL，并建立院系/状态索引，待 G1/G2 契约评审。完整迁移链合入后 `PRAGMA user_version` 为 `9`。
 
 在项目虚拟环境中执行：
 

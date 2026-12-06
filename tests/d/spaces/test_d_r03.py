@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
+import shutil
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.bootstrap import SEED_PATH, initialize_database
+from app.bootstrap import MIGRATIONS_DIR, SEED_PATH, initialize_database
 from app.common.config import Settings
 from app.common.db import connect_database
 from app.d.spaces.adapter import SpacesAdapter
@@ -221,12 +223,115 @@ def test_d_r03_adapter_reads_real_master_data_and_fails_closed_for_inactive_seat
         )
 
 
-def test_d_r03_schema_and_seed_are_idempotent(seeded_settings):
-    assert initialize_database(seeded_settings.database_path, seed_path=SEED_PATH) == 8
-    assert initialize_database(seeded_settings.database_path, seed_path=SEED_PATH) == 8
+def test_m1_r01_department_adapter_limits_rooms_and_seats(seeded_settings):
+    adapter = SpacesAdapter()
     with connect_database(seeded_settings.database_path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 8
+        room_by_name = {
+            row["name"]: row["id"]
+            for row in db.execute("SELECT id, name FROM room")
+        }
+        seat_by_room = {
+            name: db.execute(
+                "SELECT id FROM seat WHERE room_id = ? ORDER BY id LIMIT 1",
+                (room_id,),
+            ).fetchone()["id"]
+            for name, room_id in room_by_name.items()
+        }
+
+        assert [room.name for room in adapter.rooms(db, None)] == ["B201"]
+        assert [room.name for room in adapter.rooms(db, "SCIENCE")] == [
+            "A101", "B201"
+        ]
+        assert [room.name for room in adapter.rooms(db, "HUMANITIES")] == [
+            "A102", "B201"
+        ]
+        assert [room.name for room in adapter.rooms(db, "UNKNOWN")] == ["B201"]
+        assert adapter.room_accessible(db, room_by_name["A101"], "SCIENCE")
+        assert not adapter.room_accessible(db, room_by_name["A101"], "HUMANITIES")
+        assert adapter.room_accessible(db, room_by_name["B201"], None)
+        assert adapter.seat_accessible(db, seat_by_room["A101"], "SCIENCE")
+        assert not adapter.seat_accessible(
+            db, seat_by_room["A101"], "HUMANITIES"
+        )
+        assert adapter.seat_accessible(db, seat_by_room["B201"], None)
+
+        db.execute("UPDATE department SET is_active = 0 WHERE code = 'SCIENCE'")
+        assert [room.name for room in adapter.rooms(db, "SCIENCE")] == ["B201"]
+        assert not adapter.room_accessible(db, room_by_name["A101"], "SCIENCE")
+        assert not adapter.seat_accessible(db, seat_by_room["A101"], "SCIENCE")
+        db.execute("UPDATE department SET is_active = 1 WHERE code = 'SCIENCE'")
+
+        building_id = db.execute(
+            "SELECT building_id FROM room WHERE id = ?", (room_by_name["A101"],)
+        ).fetchone()["building_id"]
+        db.execute("UPDATE building SET is_active = 0 WHERE id = ?", (building_id,))
+        assert [room.name for room in adapter.rooms(db, "SCIENCE")] == ["B201"]
+        assert not adapter.room_accessible(db, room_by_name["A101"], "SCIENCE")
+        assert not adapter.seat_accessible(db, seat_by_room["A101"], "SCIENCE")
+        db.execute("UPDATE building SET is_active = 1 WHERE id = ?", (building_id,))
+
+        db.execute("UPDATE seat SET is_active = 0 WHERE id = ?", (seat_by_room["A101"],))
+        assert not adapter.seat_accessible(db, seat_by_room["A101"], "SCIENCE")
+
+
+def test_d_r03_v9_preserves_v8_users_and_reservations_and_adds_optional_scope(
+    tmp_path,
+):
+    database = tmp_path / "v8-upgrade.sqlite3"
+    v8_migrations = tmp_path / "v8-migrations"
+    v8_migrations.mkdir()
+    for version in range(1, 9):
+        source = next(MIGRATIONS_DIR.glob(f"V{version}__*.sql"))
+        shutil.copyfile(source, v8_migrations / source.name)
+
+    assert initialize_database(database, migrations_dir=v8_migrations) == 8
+    with connect_database(database) as db:
+        db.execute(
+            "INSERT INTO app_user (id, username, password_hash, display_name) "
+            "VALUES (81, 'legacy-user', 'test-only', '旧账号')"
+        )
+        db.execute("INSERT INTO room (id, name, capacity) VALUES (82, '旧教室', 20)")
+        db.execute(
+            "INSERT INTO reservation (id, user_id, seat_id, start_at, end_at) "
+            "VALUES (83, 81, 9001, '2026-12-07T01:00:00Z', '2026-12-07T02:00:00Z')"
+        )
+
+    assert initialize_database(database) == 9
+    with connect_database(database) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 9
+        user = db.execute(
+            "SELECT username, department_code FROM app_user WHERE id = 81"
+        ).fetchone()
+        reservation = db.execute(
+            "SELECT id, user_id, seat_id, status FROM reservation WHERE id = 83"
+        ).fetchone()
+        assert tuple(user) == ("legacy-user", None)
+        assert tuple(reservation) == (83, 81, 9001, "BOOKED")
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(
+                "INSERT INTO app_user (username, password_hash, display_name, department_code) "
+                "VALUES ('unknown-department', 'test-only', '无效院系', 'NO_SUCH_DEPARTMENT')"
+            )
+
+
+def test_d_r03_schema_and_seed_are_idempotent(seeded_settings):
+    assert initialize_database(seeded_settings.database_path, seed_path=SEED_PATH) == 9
+    assert initialize_database(seeded_settings.database_path, seed_path=SEED_PATH) == 9
+    with connect_database(seeded_settings.database_path) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 9
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         assert db.execute("SELECT COUNT(*) FROM building").fetchone()[0] == 2
         assert db.execute("SELECT COUNT(*) FROM department").fetchone()[0] == 3
         assert db.execute("SELECT COUNT(*) FROM seat").fetchone()[0] == 36
+        assert [tuple(row) for row in db.execute(
+            "SELECT username, department_code FROM app_user ORDER BY username"
+        )] == [
+            ("admin01", None),
+            ("approver01", None),
+            ("leader01", "HUMANITIES"),
+            ("maint01", None),
+            ("student01", "SCIENCE"),
+            ("teacher01", "SCIENCE"),
+        ]
