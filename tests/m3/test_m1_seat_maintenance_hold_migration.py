@@ -9,7 +9,7 @@ from app.bootstrap import initialize_database
 from app.common.db import connect_database
 
 
-def test_m3_r06_v13_upgrade_preserves_v12_blocks_and_audit_events(
+def test_m3_r06_v13_upgrade_preserves_v12_maintenance_and_audit_data(
     tmp_path, v1_database, migrations_dir,
 ):
     v12_migrations = tmp_path / "v12_migrations"
@@ -31,6 +31,12 @@ def test_m3_r06_v13_upgrade_preserves_v12_blocks_and_audit_events(
                ) VALUES (60, 10, '2026-12-10T01:00:00Z', '2026-12-10T02:00:00Z',
                          'M2', 'ROOM_APPLICATION', 600)"""
         )
+        connection.executemany(
+            """INSERT INTO m1_maintenance_hold (order_id, room_id, held_at, released_at)
+               VALUES (?, ?, ?, ?)""",
+            [(70, 10, "2026-12-06T01:00:00Z", None),
+             (71, 20, "2026-12-06T02:00:00Z", "2026-12-06T03:00:00Z")],
+        )
         connection.execute(
             """INSERT INTO operation_audit_event (
                    occurred_at, actor_user_id, action_code, object_type, object_id
@@ -39,6 +45,10 @@ def test_m3_r06_v13_upgrade_preserves_v12_blocks_and_audit_events(
         saved_block = tuple(connection.execute(
             "SELECT * FROM m1_room_block WHERE id = 60"
         ).fetchone())
+        saved_holds = [tuple(row) for row in connection.execute(
+            "SELECT order_id, room_id, held_at, released_at "
+            "FROM m1_maintenance_hold ORDER BY order_id"
+        )]
         saved_audit = tuple(connection.execute(
             "SELECT * FROM operation_audit_event"
         ).fetchone())
@@ -46,76 +56,73 @@ def test_m3_r06_v13_upgrade_preserves_v12_blocks_and_audit_events(
     assert initialize_database(v1_database, migrations_dir=migrations_dir) == 13
     with connect_database(v1_database) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
-        migrated_block = connection.execute(
+        assert tuple(connection.execute(
             "SELECT * FROM m1_room_block WHERE id = 60"
-        ).fetchone()
-        assert tuple(migrated_block) == (*saved_block[:2], None, *saved_block[2:])
+        ).fetchone()) == saved_block
+        migrated_holds = [tuple(row) for row in connection.execute(
+            "SELECT order_id, room_id, seat_id, held_at, released_at "
+            "FROM m1_maintenance_hold ORDER BY order_id"
+        )]
+        assert migrated_holds == [
+            (order_id, room_id, None, held_at, released_at)
+            for order_id, room_id, held_at, released_at in saved_holds
+        ]
         assert tuple(connection.execute(
             "SELECT * FROM operation_audit_event"
         ).fetchone()) == saved_audit
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(m1_maintenance_hold)"
+        ).fetchall()
+        assert any(row[2] == "seat" for row in foreign_keys)
         assert connection.execute(
             """SELECT 1 FROM sqlite_master WHERE type = 'index'
-               AND name = 'm1_room_block_active_seat'"""
+               AND name = 'm1_maintenance_hold_open_seat'"""
         ).fetchone() is not None
 
         connection.execute(
-            """INSERT INTO m1_room_block (
-                   room_id, seat_id, start_at, end_at, source_module, source_type, source_id
-               ) VALUES (10, 100, '2026-12-11T01:00:00Z', '2026-12-11T02:00:00Z',
-                         'M3', 'REPAIR_ORDER', 700)"""
+            """INSERT INTO m1_maintenance_hold (order_id, room_id, seat_id, held_at)
+               VALUES (700, 10, 100, '2026-12-07T01:00:00Z')"""
         )
         connection.execute(
-            """INSERT INTO m1_room_block (
-                   room_id, start_at, end_at, source_module, source_type, source_id
-               ) VALUES (10, '2026-12-12T01:00:00Z', '2026-12-12T02:00:00Z',
-                         'M3', 'REPAIR_ORDER', 701)"""
+            """INSERT INTO m1_maintenance_hold (order_id, room_id, held_at)
+               VALUES (701, 10, '2026-12-07T02:00:00Z')"""
         )
         with pytest.raises(sqlite3.IntegrityError, match="belong to its room"):
             connection.execute(
-                """INSERT INTO m1_room_block (
-                       room_id, seat_id, start_at, end_at, source_module, source_type, source_id
-                   ) VALUES (20, 100, '2026-12-13T01:00:00Z', '2026-12-13T02:00:00Z',
-                             'M3', 'REPAIR_ORDER', 702)"""
-            )
-        with pytest.raises(sqlite3.IntegrityError):
-            connection.execute(
-                """INSERT INTO m1_room_block (
-                       room_id, seat_id, start_at, end_at, source_module, source_type, source_id
-                   ) VALUES (10, 100, '2026-12-13T01:00:00Z', '2026-12-13T02:00:00Z',
-                             'M2', 'ROOM_APPLICATION', 703)"""
+                """INSERT INTO m1_maintenance_hold (order_id, room_id, seat_id)
+                   VALUES (702, 20, 100)"""
             )
         with pytest.raises(sqlite3.IntegrityError, match="belong to its room"):
             connection.execute(
-                "UPDATE m1_room_block SET room_id = 20 WHERE source_id = 700"
+                "UPDATE m1_maintenance_hold SET room_id = 20 WHERE order_id = 700"
             )
-
         block_count = connection.execute(
-            "SELECT COUNT(*) FROM m1_room_block"
+            "SELECT COUNT(*) FROM m1_maintenance_hold"
         ).fetchone()[0]
 
     assert initialize_database(v1_database, migrations_dir=migrations_dir) == 13
     with connect_database(v1_database, read_only=True) as connection:
         assert connection.execute(
-            "SELECT COUNT(*) FROM m1_room_block"
+            "SELECT COUNT(*) FROM m1_maintenance_hold"
         ).fetchone()[0] == block_count
         assert connection.execute(
             "SELECT COUNT(*) FROM operation_audit_event"
         ).fetchone()[0] == 1
 
 
-def test_m3_r06_v13_empty_database_creates_seat_hold_constraints(tmp_path):
+def test_m3_r06_v13_empty_database_creates_nullable_seat_hold(tmp_path):
     database = tmp_path / "empty.sqlite3"
 
     assert initialize_database(database) == 13
     with connect_database(database, read_only=True) as connection:
         columns = {
-            row[1]: row for row in connection.execute("PRAGMA table_info(m1_room_block)")
+            row[1]: row for row in connection.execute("PRAGMA table_info(m1_maintenance_hold)")
         }
         assert "seat_id" in columns
-        assert columns["seat_id"][3] == 0  # nullable: room-level holds remain supported
+        assert columns["seat_id"][3] == 0  # room-level maintenance remains supported
         assert connection.execute(
-            "SELECT COUNT(*) FROM m1_room_block"
+            "SELECT COUNT(*) FROM m1_maintenance_hold"
         ).fetchone()[0] == 0
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 

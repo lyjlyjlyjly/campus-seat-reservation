@@ -4,7 +4,7 @@
 
 默认数据库在仓库内 `var/campus.sqlite3`。`CAMPUS_DATABASE_PATH` 为相对路径时以仓库根目录解析；命令行显式传入 `--database path` 时以当前工作目录解析。
 
-当前迁移从 V1 连续至 V13：V11 `m3_repair_order_escalations` 保存 M3 超时升级记录，V12 `d_operation_audit` 建立 D-R05 通用操作审计表；LOCAL-055 候选 V13 将 `m1_room_block` 扩展为可选 seat-level 占用，并用触发器确保 `seat_id` 属于记录的 `room_id`。M1 接收 API 与 M3 HTTP 调用仍需分别交付。文件主题使用 ASCII 字母、数字、下划线或连字符。迁移历史从 V1 开始，不缺号、不重复，已提交的迁移不改写。目录中的任何 `.sql` 文件都必须符合命名格式。
+当前迁移从 V1 连续至 V13：V11 `m3_repair_order_escalations` 保存 M3 超时升级记录，V12 `d_operation_audit` 建立 D-R05 通用操作审计表；LOCAL-055 候选 V13 为 `m1_maintenance_hold` 增加可选 `seat_id`，以空值维持房间级维修，以非空值标识单座位维修，并用触发器确保座位属于记录的 `room_id`。M1 接收 API 与 M3 HTTP 调用仍需分别交付。文件主题使用 ASCII 字母、数字、下划线或连字符。迁移历史从 V1 开始，不缺号、不重复，已提交的迁移不改写。目录中的任何 `.sql` 文件都必须符合命名格式。
 
 执行 `python -m app.bootstrap` 时，初始化器读取 `PRAGMA user_version`，按数值顺序仅执行新版本；数据库版本高于仓库迁移时拒绝执行。每个迁移单独使用事务，SQL 失败时回滚该迁移，版本号保持原值；此前已成功的迁移保留。
 
