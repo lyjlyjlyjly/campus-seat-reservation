@@ -4,7 +4,7 @@
 
 ## 当前应用结构
 
-浏览器访问同一个 FastAPI 进程。`app/main.py` 装配首页、健康/版本接口、`/assets` 静态资源，以及 `/m1`、`/m2`、`/m3` 三个业务路由挂载点。main 已有 M1/M3 路由；本 LOCAL-012 候选分支为 `/m2` 接入 G2 申请审批，并在既有挂载点提供认证接口，不新增业务挂载点。
+浏览器访问同一个 FastAPI 进程。`app/main.py` 装配首页、健康/版本接口、`/assets` 静态资源、`/d/spaces` 公共空间管理 API，以及 `/m1`、`/m2`、`/m3` 三个业务路由。M1/M2/M3 路由和 D 空间管理路由共用应用装配；D 的只读空间 adapter 在应用创建时注入 M1。
 
 SQLite 文件由 `app/bootstrap.py` 显式创建和迁移，运行时通过 `app/common/db.py` 的独立连接访问。配置集中在 `app/common/config.py`；默认数据库位于被 Git 忽略的 `var/`。页面使用 HTML/CSS 和必要的原生 JavaScript，通过同源 API 读写数据，不引入前端构建。
 
@@ -51,7 +51,7 @@ M3 service 在真实连接中复核 ACTIVE 身份和数据库权限。查询通�
 ## 数据与公共依赖
 
 - D 管房间、座位身份、位置和属性；M1 管预约、可约时段和占用状态。共享一个 SQLite 文件不代表可以跨模块直接写表。
-- 正式迁移链 V1–V5 建立用户、角色/权限、会话、房间、教室申请、M3 工单与 M1 预约/开放时段/维修占用表；V6（LOCAL-032）增加 M1 整教室占用表及有效占用索引。V5 保持不变。V6 不建立到 M2 `room_application` 的外键，来源字段契约待 G1/G2 评审。演示种子提供 6 个虚构账号与 3 间教室。楼宇和座位主数据适配器仍未交付并注入应用，因此 M1 查座/预约 API 默认仍不可用；新增占用迁移不会改变这一点。后续结构变化必须新增连续版本；详见 [数据库说明](../database/README.md)。
+- 正式迁移链 V1–V7 建立用户、角色/权限、会话、房间、教室申请、M3 工单、M1 预约/开放时段/维修占用/整教室占用，以及 D 楼宇、院系、座位主数据；V5/V6 保持不变。V6 不建立到 M2 `room_application` 的外键，来源字段契约仍待 G1/G2 评审。演示种子提供虚构账号、楼宇、院系、教室和座位。LOCAL-034 在 `app.main` 挂载 `/d/spaces`，并仅在应用启动时检测到 V7 已安装后才把 D adapter 注入 M1；旧版或未初始化数据库保持 fail closed，升级后重启应用即可启用。用户院系过滤和真实浏览器验收仍待完成。后续结构变化必须新增连续版本；详见 [数据库说明](../database/README.md)。
 - M3 工单表的创建位置为 `database/migrations/V2__m3_repair_order.sql`，完工状态重建为 `V4__m3_repair_completion.sql`，报修权限映射为 `V3__m3_repair_permissions.sql`。M3 测试从正式迁移链复制文件到隔离临时目录；`tests/m3/fixtures/V1__init.sql` 保留为早期历史快照，不再参与测试执行。
 - G2 的会话、固定 RBAC、教室申请及其页面随 LOCAL-012 候选分支接入，待跨组评审、PR CI 与人工验收。规格见 [G2-LOCAL-001](specs/G2-LOCAL-001-auth-session-rbac.md)、[G2-LOCAL-002](specs/G2-LOCAL-002-room-application.md) 与 [LOCAL-012](specs/LOCAL-012-g2-integration.md)。接口为 `current_user(request)`/`SessionUser`，认证路径为 `/m2/auth/*`，登录页为 `/m2/login`。
 - M3 的 `repair:report`、`repair:read_own`、`repair:assign`、`repair:read_assigned`、`repair:start` 已由 V3 初始化，并沿用固定角色映射（见 [LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)）。该映射仍是暂定契约，待 G2/迁移负责人评审；模块不自动创建权限或按角色名绕过检查。
@@ -61,7 +61,7 @@ M3 service 在真实连接中复核 ACTIVE 身份和数据库权限。查询通�
 ## 后续接入顺序
 
 1. 完成 LOCAL-012 的认证公共契约跨组评审、PR CI 与人工验收，再按评审结论决定合入；保留原分支和 V1 历史。
-2. V2–V6 已纳入正式迁移链；V6 为 M1 整教室占用表。其来源字段仍待 G1/G2 评审，M2 审批端调用和 M3→M1 写回也尚未接入；权限映射仍待 G2 与迁移负责人评审，不能由 M3 模块自行授权。M1 查座/预约 API 还依赖尚未交付并注入的 D 层座位主数据适配器。
+2. V2–V7 已纳入正式迁移链；V6 为 M1 整教室占用表，V7 为 D 空间主数据。LOCAL-034 将 `/d/spaces` 接入应用，并仅在启动时确认 V7 已安装后注入 M1 的 D adapter；旧版库仍 fail closed，迁移后需重启应用。M1 用户院系过滤仍依赖待确定的用户院系身份字段。V6 来源字段评审、M2 审批端调用和 M3→M1 写回也尚未接入；M3 权限映射仍待 G2 与迁移负责人评审。
 3. 在已准备的真实演示环境完成登录、报修、派单、开始维修、提交完工、验收/驳回、对象隔离、失败提示和浏览器交互验收，实际填写验收人与结果。
 
 需求状态以 [需求基线](requirements.md) 为准。服务器部署、生产审批、动态角色管理、定时任务和跨模块写回继续保留在后续范围。
