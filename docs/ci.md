@@ -15,7 +15,7 @@
 | 同一分支多次提交 | 新运行取消旧运行；10 分钟超时 |
 | 通过条件 | 所有步骤退出码为 0，没有 continue-on-error 或允许失败的测试 |
 
-每个 clone 安装 `.githooks/pre-push`；hook 能看到一次本地 `git push` 的全部 ref，并拒绝多个非删除 ref。GitHub 为每个更新的 ref 单独触发 push event，CI 检查该 ref 的提交范围、分支和 Conventional Commit；PR CI 检查累计范围、分支、PR 标题和全部提交。GitHub push event 不提供同一条本地命令更新的其他 ref，因此多 ref 检查由本地 hook 完成。CI 检查使用 push event 的 `before/after` 或 PR event 的 `base/head`。checkout 获取完整历史，用于读取提交路径与基线。
+每个 clone 安装 `.githooks/pre-push`；hook 能看到一次本地 `git push` 的全部 ref，并拒绝多个非删除 ref。GitHub 为每个更新的 ref 单独触发 push event，CI 检查该 ref 的提交范围、分支和 Conventional Commit；PR CI 检查累计范围、分支、PR 标题和全部提交。GitHub push event 不提供同一条本地命令更新的其他 ref，因此多 ref 检查由本地 hook 完成。CI 检查使用 push event 的 `before/after` 或 PR event 的 `base/head`。推送增量检查会排除已进入默认分支的提交，避免同步主分支时把其模块变更归到功能分支；分支累计检查仍核对相对 main 的最终差异和普通提交路径。merge commit 的标题及其相对第一父提交的导入路径不单独检查。checkout 获取完整历史，用于读取提交路径与基线。
 
 本地 hook 需在每个 clone 安装，且可通过 `git push --no-verify` 跳过。GitHub Actions 会在 ref 更新后报告 push 检查结果；只有仓库负责人启用 `main` 的 PR 限制和必需检查，才能据此限制合并。
 
