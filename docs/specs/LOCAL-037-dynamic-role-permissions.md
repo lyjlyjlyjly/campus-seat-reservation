@@ -40,7 +40,9 @@
 - Given 请求包含未知/重复权限码、未知角色或 `admin` 目标角色，When 更新映射，Then 返回对应 422/404/409 且原映射完整保留。
 - Given 管理员提交有效权限集合，When 映射更新成功，Then 返回完整新集合，重复相同 PUT 不制造重复行。
 
-## 验证计划与限制
+## 实际验证与限制
 
-- 运行 `python -m pytest tests/d/auth -q`、`python scripts/ci.py` 和 `git diff --check`；记录实际结果。
-- 浏览器实点与真实账号验收依赖演示环境；管理员权限映射的人工审阅仍待 G2 评审。
+- `python -m pytest tests/d/auth -q`：33 passed。
+- `node --check web/assets/d/auth/roles.js`、`node --check web/assets/d/auth/admin-nav.js` 与 `git diff --check`：通过。
+- `python scripts/ci.py`：684 passed，所有检查通过；有 1 条 Starlette/httpx 弃用警告。
+- 浏览器实点和真实账号验收依赖演示环境；管理员映射管理需 G2 及另一责任组人工评审。
