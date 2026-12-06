@@ -70,6 +70,13 @@ class RoomBlockCreate(BaseModel):
     source_id: int = Field(strict=True, gt=0, le=9223372036854775807)
 
 
+class MaintenanceHoldCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    order_id: int = Field(strict=True, gt=0, le=9223372036854775807)
+    room_id: int = Field(strict=True, gt=0, le=9223372036854775807)
+    seat_id: int | None = Field(default=None, strict=True, gt=0, le=9223372036854775807)
+
+
 def current_user(request: Request):
     cached = getattr(request.state, "m1_session_user", None)
     if cached is not None:
@@ -125,6 +132,20 @@ def require_internal_token(request: Request) -> str:
     return "M2"
 
 
+def require_maintenance_token(request: Request) -> str:
+    configured = os.environ.get("CAMPUS_M1_MAINTENANCE_TOKEN", "")
+    room_block_token = os.environ.get("CAMPUS_M1_INTERNAL_TOKEN", "")
+    if len(configured.encode("utf-8")) < 32 or (
+        len(room_block_token.encode("utf-8")) >= 32
+        and hmac.compare_digest(configured, room_block_token)
+    ):
+        raise HTTPException(503, "M3 维修调用令牌未单独配置")
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer ") or not hmac.compare_digest(header[7:], configured):
+        raise HTTPException(401, "M3 内部调用认证失败")
+    return "M3"
+
+
 def spaces(request: Request) -> reservations.Spaces:
     adapter = getattr(request.app.state, "m1_spaces", None)
     if adapter is None:
@@ -142,6 +163,7 @@ def run(request: Request, action, *args, read_only: bool = False):
         code = getattr(exc, "sqlite_errorname", "")
         if code.startswith(("SQLITE_BUSY", "SQLITE_LOCKED", "SQLITE_CANTOPEN")) or (
             str(exc) in {"no such table: reservation", "no such table: room",
+                         "no such table: seat",
                          "no such table: m1_room_opening_hours", "no such table: m1_maintenance_hold",
                          "no such table: m1_room_block",
                          "database is locked",
@@ -320,6 +342,28 @@ def clear_opening_hours(
 @router.get("/operations/rooms/{room_id}/maintenance-history", dependencies=[Depends(require_operations_permission)])
 def maintenance_history(request: Request, room_id: RoomId):
     return run(request, maintenance.room_history, room_id, read_only=True)
+
+
+@router.post("/internal/maintenance-holds")
+def create_maintenance_hold(
+    request: Request,
+    response: Response,
+    payload: MaintenanceHoldCreate,
+    caller: str = Depends(require_maintenance_token),
+):
+    record, created = run(
+        request, maintenance.create_hold, payload.order_id, payload.room_id, payload.seat_id,
+    )
+    response.status_code = 201 if created else 200
+    return record
+
+
+@router.delete(
+    "/internal/maintenance-holds/{order_id}",
+    dependencies=[Depends(require_maintenance_token)],
+)
+def release_maintenance_hold(request: Request, order_id: BlockId):
+    return run(request, maintenance.release_room, order_id)
 
 
 @router.get("/operations/rooms/{room_id}/room-blocks", dependencies=[Depends(require_operations_permission)])

@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from sqlite3 import Connection
 
+from app.m1 import maintenance
 from app.m1.errors import ReservationError
 
 _MAX_ID = 9223372036854775807
@@ -93,6 +94,9 @@ def create_block(
 
     if db.execute("SELECT 1 FROM room WHERE id = ?", (room_id,)).fetchone() is None:
         raise ReservationError(404, "房间不存在")
+
+    if maintenance.active_rooms(db, room_id) or maintenance.active_seat_ids(db, room_id):
+        raise ReservationError(409, "教室或座位正在维修，无法创建整教室占用")
 
     seat_ids = tuple(spaces.seat_ids(db, room_id))
     if seat_ids:

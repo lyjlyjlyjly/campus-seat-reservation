@@ -80,6 +80,27 @@ def test_m1_r06_expiry_is_idempotent_and_releases_seat(booking_database):
         assert [tuple(event) for event in events] == [(expired, "NO_SHOW")]
 
 
+def test_m1_r04_rejects_check_in_for_seat_under_maintenance(booking_database):
+    from app.m1 import maintenance
+
+    identifier = seed_booking(booking_database)
+    with connect_database(booking_database) as db:
+        db.execute("INSERT INTO room (id, name, capacity) VALUES (1, '维修中教室', 12)")
+    with connect_database(booking_database) as db:
+        maintenance.hold_room(db, 9100, 1)
+
+    now = START + timedelta(minutes=5)
+    code = attendance.daily_code(1, now.astimezone(attendance.BEIJING).date(), SECRET)
+    with pytest.raises(reservations.ReservationError) as error:
+        with connect_database(booking_database) as db:
+            attendance.check_in(
+                db, AttendanceSpaces(), 1, identifier, 1, code, SECRET, now,
+            )
+    assert error.value.status == 409
+    with connect_database(booking_database, read_only=True) as db:
+        assert reservations.detail(db, 1, identifier)["status"] == "BOOKED"
+
+
 def test_m1_r09_statistics_uses_beijing_day_and_room(booking_database):
     day = START.astimezone(attendance.BEIJING).date()
     midnight_utc = datetime(2035, 1, 1, 16, tzinfo=timezone.utc)

@@ -4,6 +4,7 @@ from datetime import date, datetime, time, timedelta, timezone
 import hmac
 from sqlite3 import Connection
 
+from app.m1 import maintenance
 from app.m1.reservations import ReservationError, Spaces, detail, utc_text
 
 
@@ -33,6 +34,10 @@ def check_in(
         raise ReservationError(409, "当前不在签到时间内")
     if reservation["seat_id"] not in spaces.seat_ids(db, room_id):
         raise ReservationError(422, "签到教室与预约不符")
+    if room_id in maintenance.active_rooms(db) or maintenance.seat_is_held(
+        db, reservation["seat_id"],
+    ):
+        raise ReservationError(409, "座位正在维修，不能签到")
     expected = daily_code(room_id, now.astimezone(BEIJING).date(), secret)
     if len(code) != 8 or not code.isascii() or not hmac.compare_digest(code, expected):
         raise ReservationError(422, "签到码无效")
