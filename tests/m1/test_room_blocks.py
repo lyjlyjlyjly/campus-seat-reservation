@@ -58,11 +58,19 @@ def test_internal_room_block_auth_requirements(room_block_env, monkeypatch):
     ).status_code == 401
     assert client.get("/m1/internal/room-blocks/1").status_code == 401
     assert client.delete("/m1/internal/room-blocks/1").status_code == 401
+    assert client.get("/m1/internal/room-blocks/by-source/1").status_code == 401
+    assert client.get(
+        "/m1/internal/room-blocks/by-source/1",
+        headers={"Authorization": "Bearer wrong-token"},
+    ).status_code == 401
 
     monkeypatch.setenv("CAMPUS_M1_INTERNAL_TOKEN", "too-short")
     assert client.post("/m1/internal/room-blocks", json=payload, headers=AUTH).status_code == 503
     monkeypatch.delenv("CAMPUS_M1_INTERNAL_TOKEN")
     assert client.get("/m1/internal/room-blocks/1", headers=AUTH).status_code == 503
+    assert client.get(
+        "/m1/internal/room-blocks/by-source/1", headers=AUTH,
+    ).status_code == 503
 
 
 def test_room_block_lifecycle_idempotency_interception_and_history(room_block_env):
@@ -86,6 +94,10 @@ def test_room_block_lifecycle_idempotency_interception_and_history(room_block_en
     assert record["source_id"] == 7001
     assert record["status"] == "ACTIVE"
     assert record["released_at"] is None
+
+    by_source = client.get("/m1/internal/room-blocks/by-source/7001", headers=AUTH)
+    assert by_source.status_code == 200
+    assert by_source.json() == record
 
     fetched = client.get(f"/m1/internal/room-blocks/{block_id}", headers=AUTH)
     assert fetched.status_code == 200
@@ -139,6 +151,9 @@ def test_room_block_lifecycle_idempotency_interception_and_history(room_block_en
     released_record = released.json()
     assert released_record["status"] == "RELEASED"
     assert released_record["released_at"].endswith("Z")
+    assert client.get(
+        "/m1/internal/room-blocks/by-source/7001", headers=AUTH,
+    ).json() == released_record
 
     # Idempotent delete and delayed create retry preserve released state without re-locking.
     assert client.delete(f"/m1/internal/room-blocks/{block_id}", headers=AUTH).json() == released_record
@@ -227,6 +242,13 @@ def test_room_block_validation_and_missing_resources(room_block_env):
         },
         headers=AUTH,
     ).status_code == 404
+
+    assert client.get(
+        "/m1/internal/room-blocks/by-source/9001", headers=AUTH,
+    ).status_code == 404
+    assert client.get(
+        "/m1/internal/room-blocks/by-source/0", headers=AUTH,
+    ).status_code == 422
 
     assert client.get("/m1/internal/room-blocks/999", headers=AUTH).status_code == 404
     assert client.delete("/m1/internal/room-blocks/999", headers=AUTH).status_code == 404

@@ -141,6 +141,15 @@ def get_block(db: Connection, block_id: int) -> dict:
     return _record(row)
 
 
+def get_block_by_source(db: Connection, source_id: int) -> dict:
+    """按唯一的 M2 教室申请来源查询整教室占用记录。"""
+    _validate_id(source_id, "来源编号")
+    row = _by_source(db, "M2", "ROOM_APPLICATION", source_id)
+    if row is None:
+        raise ReservationError(404, "教室占用来源不存在")
+    return _record(row)
+
+
 def release_block(db: Connection, block_id: int) -> dict:
     """幂等释放整教室占用并保留来源与首次释放时间。"""
     _validate_id(block_id, "占用编号")

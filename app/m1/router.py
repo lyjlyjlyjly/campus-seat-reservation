@@ -398,6 +398,14 @@ def get_room_block(request: Request, block_id: BlockId):
     return run(request, room_blocks.get_block, block_id, read_only=True)
 
 
+@router.get(
+    "/internal/room-blocks/by-source/{source_id}",
+    dependencies=[Depends(require_internal_token)],
+)
+def get_room_block_by_source(request: Request, source_id: BlockId):
+    return run(request, room_blocks.get_block_by_source, source_id, read_only=True)
+
+
 @router.delete("/internal/room-blocks/{block_id}", dependencies=[Depends(require_internal_token)])
 def release_room_block(request: Request, block_id: BlockId):
     return run(request, room_blocks.release_block, block_id)
