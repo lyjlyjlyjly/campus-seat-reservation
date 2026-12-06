@@ -40,5 +40,5 @@
 - `python scripts/check_notes.py`：通过。
 - `python -m compileall -q app scripts tests`：通过。
 - `git diff --check`：通过。
-- 完整 `scripts/ci.py`：提交后运行。
+- `F:\gitlab\campus-seat-integration\.venv\Scripts\python.exe scripts/ci.py`（代码提交 `143baf6`）：全部 CI 检查通过，714 个测试通过；另有 2 条依赖弃用警告。
 - G2 跨组人工评审：待 PR 发起后完成；不以 CI 通过代替。
