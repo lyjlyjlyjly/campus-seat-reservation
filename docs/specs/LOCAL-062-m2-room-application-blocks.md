@@ -55,4 +55,4 @@ AI 初始建议：方案 A。人的选择及授权依据：用户在当前会话
 
 ## 实际结果
 
-命令与输出摘要：`python -m pytest tests/m2`：53 passed。未运行项及原因：全仓 CI 待运行。人工验收人、日期、依据：待验收；G1/G2 跨组代码评审待完成。
+命令与输出摘要：`python -m pytest tests/m2`：53 passed；`python scripts/ci.py`：Git 推送范围、Agent Note、Python 编译均通过，756 passed。PR CI、人工验收和 G1/G2 跨组代码评审待完成。
