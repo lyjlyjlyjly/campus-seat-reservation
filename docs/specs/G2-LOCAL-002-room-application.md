@@ -4,13 +4,13 @@
 
 2026-11-27 文档整合草稿，来源为 `dd7474918e9ca956e8fb2549fd6ea0ee1ac58042`。原编号为 SPEC-002，整合时改用组内任务编号。以下实现说明已按该分支代码校正：房间列表为 `GET /m2/rooms`。LOCAL-036 在候选分支将时长上限改为可配置的 `CAMPUS_M2_MAX_BOOKING_HOURS`，默认 4 小时、范围 1–4，并提供 `GET /m2/booking-policy`。2026-10-21 的结果和实验保留原日期与命令；本次验证结果见 LOCAL-036。
 
-需求：[M2-R01](../requirements.md)（申请角色门槛）、[M2-R02](../requirements.md)（教室、时段、用途和人数）、[M2-R03](../requirements.md) 的一级审批部分。认证前置见 [G2-LOCAL-001](G2-LOCAL-001-auth-session-rbac.md)。
+需求：[M2-R01](../requirements.md)（申请角色门槛）、[M2-R02](../requirements.md)（教室、时段、用途和人数）、[M2-R03](../requirements.md)。基础的两级审批补充见 [LOCAL-040](LOCAL-040-m2-two-stage-approval.md)。认证前置见 [G2-LOCAL-001](G2-LOCAL-001-auth-session-rbac.md)。
 
 ## 背景与原任务依据
 
 原分支记录：用户（G2 负责人）在 2026-10-20 确认 `room:apply` 授予 `teacher` 与 `org_leader`、`student` 不授予，并要求页面采用静态 HTML + 原生 JS 调 JSON 接口。本任务实现 `/m2` 下“登录 → 申请 → 一级审批”这条主链。原 Review 1 计划文件现已删除，当前范围见 [需求基线](../requirements.md)。
 
-二级审批（M2-R03 剩余部分）、超时撤销（M2-R04）、申请人撤销（M2-R05 未实现部分）、审批占用 M1 座位（M2-R06）、D-R05 审计均按计划延期；本人列表和受控详情查询已包含在该分支实现中。
+二级审批（M2-R03 剩余部分）曾按计划延期；LOCAL-040 在本候选分支补充两阶段状态流转。超时撤销（M2-R04）、申请人撤销（M2-R05 未实现部分）、审批占用 M1 座位（M2-R06）、D-R05 审计仍按各自范围推进；本人列表和受控详情查询已包含在基础实现中。
 
 ## 范围
 
@@ -21,7 +21,7 @@
 
 ## 不做项
 
-二级审批、超时撤销、申请人撤销、审批结果通知、审批后写入 M1 座位状态、房间/教室管理界面、申请编辑与删除、分页与导出、附件上传。
+超时撤销、审批结果通知、审批后写入 M1 座位状态、房间/教室管理界面、申请编辑与删除、分页与导出、附件上传。二级审批由 [LOCAL-040](LOCAL-040-m2-two-stage-approval.md) 补充。
 
 ## 约束
 
@@ -29,7 +29,7 @@
 - 服务端按 `Asia/Shanghai` 校验本地整点与开放时间，落库和 JSON 时间字段使用 UTC 文本。页面负责格式化展示；不做跨时区用户支持。
 - 人数为 `1..min(room.capacity, 500)` 的整数；`room.is_active = 0` 的房间不可申请。
 - 时段重叠判定只对占用状态（`PENDING_L1`、`PENDING_L2`、`APPROVED`）生效；重叠返回 `409`，表示输入与现有记录冲突。
-- “查重叠 + 插入”与状态流转都在 `BEGIN IMMEDIATE` 事务内完成，避免两个请求同时通过校验；审批用 `UPDATE ... WHERE status = 'PENDING_L1'` 的 `rowcount` 判断竞争。
+- “查重叠 + 插入”与状态流转都在 `BEGIN IMMEDIATE` 事务内完成，避免两个请求同时通过校验；LOCAL-040 的审批用 `UPDATE ... WHERE status = 当前待审阶段` 的 `rowcount` 判断竞争。
 - 业务模块不写其他模块的表：审批只改 `room_application` 的审批相关字段，M1/M3 的占用（M2-R06）等契约确认后再做。
 - 房间主数据属于 G3（D-R03）。本任务只依赖 `room(id, name, capacity, is_active)`，其余字段由 G3 扩展；公共字段变化须先协调。
 - 已提交 V1 保持不变；后续 schema 变化新增版本。
@@ -88,7 +88,7 @@ CREATE INDEX room_application_applicant ON room_application (applicant_id);
 - Given `student` 或 `teacher` 会话，When approve，Then `403`；Given 不存在的 id，Then `404`。
 - Given reject 且请求体带 `note`，Then `200`、状态 `REJECTED`、响应和数据库的 `decision_note` 保存该备注；Given 无备注，Then `422`（驳回必须给申请人可读的理由）。
 - Given 审批人对自己提交的申请 approve/reject，Then `409`（自己不能批自己）。
-- Given 本人申请列表，When `GET /m2/applications`，Then 只返回自己的记录；Given `approver` 请求 `/m2/applications/pending`，Then 返回 `PENDING_L1` 记录。
+- Given 本人申请列表，When `GET /m2/applications`，Then 只返回自己的记录；Given `approver` 请求 `/m2/applications/pending`，Then 返回 `PENDING_L1` 与 `PENDING_L2` 记录并可识别当前阶段。
 - Given 非法 `status` 值，When 直接写库，Then 被 `CHECK` 约束拒绝（在 schema 测试中断言）。
 
 ## 验证计划
@@ -103,11 +103,12 @@ CREATE INDEX room_application_applicant ON room_application (applicant_id);
 `.venv/bin/python scripts/ci.py` → 130 passed 且输出 `[CI] All checks passed.`。
 
 - 已实现：`GET /m2/rooms`、`POST /m2/applications`、`GET /m2/applications`（含 `?status=`）、`GET /m2/applications/pending`、`GET /m2/applications/{id}`、`POST …/approve`、`POST …/reject`。
-- 并发：`create_application` 与 `decide_application` 都在 `BEGIN IMMEDIATE` 事务内先查后写；状态更新带 `WHERE status = 'PENDING_L1'` 并以 `rowcount` 检测被抢先处理的情况，返回 `409`。
+- 并发：`create_application` 与 `decide_application` 都在 `BEGIN IMMEDIATE` 事务内先查后写；基础一级审批使用条件状态更新检测竞争；LOCAL-040 对两个当前待审状态使用对应条件更新。
 - 与原计划的差异：①驳回时把「无备注允许」收紧为 `422`；②「自己不能批自己」写成显式 `409` 并加测试（演示账号默认不同时持两项权限，测试在临时库补授权后验证该分支）。
 - 当时未实现：二级审批、申请人撤销、超时撤销、M2 占用/释放 M1 座位、审计写入。
 - 页面：`/m2/login`、`/m2/apply`、`/m2/approve` 三个静态页 + `/assets/m2.js`、`/assets/m2.css`，全部通过公开 JSON 接口读写。
 - 本机 `uvicorn --port 8123` + `curl` 冒烟（2026-10-21）：teacher01 登录 200 → 提交 201 `PENDING_L1`（`09:00+08:00` 存为 `01:00Z`）→ student01 提交 `403 forbidden` → approver01 待审列表可见 → approve 200 `APPROVED` → 重复 approve `409 conflict`。页面与静态资源均 200。
+- 以上本机冒烟属于历史一级审批实现；两级审批的状态流转与本轮验证见 [LOCAL-040](LOCAL-040-m2-two-stage-approval.md)。
 - 当时待人工：浏览器里点一遍三个页面的交互；`decided_by` 展示名依赖种子账号。本次未补记人工验收。
 
 ## 故意破坏实验（2026-10-21，原分支记录）

@@ -1,7 +1,7 @@
-"""M2 路由：整教室申请、一级审批与申请人撤销（M2-R01–R05 部分）。
+"""M2 路由：整教室申请、两级审批与申请人撤销（M2-R01–R05 部分）。
 
 权限口径：提交申请需要 `room:apply`（teacher、org_leader），审批需要 `room:approve`
-（approver、admin）。申请人只能撤销待审申请；本轮不做二级审批或 M2→M1 座位占用。
+（approver、admin）。申请人只能撤销待审申请；M2→M1 座位占用另行协调。
 """
 
 from typing import Optional
@@ -130,13 +130,18 @@ def list_my_applications(
     return {"items": items, "total": len(items)}
 
 
-@router.get("/applications/pending", tags=["M2 教室借用"])
+@router.get(
+    "/applications/pending",
+    tags=["M2 教室借用"],
+    summary="列出一级和二级待审批申请",
+)
 def list_pending_applications(
     request: Request,
     _user: SessionUser = Depends(require_permission(APPROVE_PERMISSION)),
 ) -> dict:
     items = applications.list_applications(
-        request.app.state.settings.database_path, statuses=(applications.STATUS_PENDING,)
+        request.app.state.settings.database_path,
+        statuses=applications.PENDING_STATUSES,
     )
     return {"items": items, "total": len(items)}
 

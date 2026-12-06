@@ -1,4 +1,4 @@
-"""M2-R01/R02/R03（部分）行为测试：权限门槛、申请校验、一级审批。
+"""M2-R01/R02/R03 行为测试：权限门槛、申请校验、两级审批。
 
 时间全部取“本地明天”的整点，避免测试随时钟漂移。
 拒绝路径覆盖：无 room:apply、超容量、非整点、超 4 小时、时段冲突、无 room:approve、重复审批、驳回无理由、自己批自己。
@@ -207,7 +207,7 @@ def test_m2_r03_only_approver_can_decide(seeded_client: TestClient, login):
     assert forbidden.json()["error"] == "forbidden"
 
 
-def test_m2_r03_approver_approves_once_then_conflict(seeded_client: TestClient, login):
+def test_m2_r03_approval_requires_two_distinct_approvers(seeded_client: TestClient, login):
     teacher = _as(seeded_client, login, "teacher")
     room = _rooms(teacher)[0]
     application_id = teacher.post("/m2/applications", json=_body(room["id"])).json()["id"]
@@ -220,13 +220,98 @@ def test_m2_r03_approver_approves_once_then_conflict(seeded_client: TestClient, 
         f"/m2/applications/{application_id}/approve", json={"note": "教室空闲"}
     )
     assert approved.status_code == 200
-    assert approved.json()["status"] == "APPROVED"
+    assert approved.json()["status"] == "PENDING_L2"
     assert approved.json()["decided_by_name"] == "演示审批员"
+    assert approver.get("/m2/applications/pending").json()["items"][0]["status"] == "PENDING_L2"
 
-    again = approver.post(f"/m2/applications/{application_id}/approve", json={})
+    # 二级必须由不同账号操作，同一审批人的拒绝也不能绕过该限制。
+    same_approver = approver.post(
+        f"/m2/applications/{application_id}/approve", json={"note": "再审"}
+    )
+    assert same_approver.status_code == 409
+    same_approver_reject = approver.post(
+        f"/m2/applications/{application_id}/reject", json={"note": "再审拒绝"}
+    )
+    assert same_approver_reject.status_code == 409
+
+    admin = _as(seeded_client, login, "admin")
+    second_approval = admin.post(
+        f"/m2/applications/{application_id}/approve", json={"note": "复核通过"}
+    )
+    assert second_approval.status_code == 200
+    assert second_approval.json()["status"] == "APPROVED"
+    assert second_approval.json()["decided_by_name"] == "演示管理员"
+
+    again = admin.post(f"/m2/applications/{application_id}/approve", json={})
     assert again.status_code == 409
     assert "重复审批" in again.json()["message"]
-    assert approver.get("/m2/applications/pending").json()["items"] == []
+    assert admin.get("/m2/applications/pending").json()["items"] == []
+
+
+def test_m2_r03_pending_endpoint_includes_both_approval_stages(seeded_client: TestClient, login):
+    teacher = _as(seeded_client, login, "teacher")
+    room = _rooms(teacher)[0]
+    first_id = teacher.post("/m2/applications", json=_body(room["id"], hour=9)).json()["id"]
+    second_id = teacher.post("/m2/applications", json=_body(room["id"], hour=13)).json()["id"]
+
+    approver = _as(seeded_client, login, "approver")
+    transitioned = approver.post(
+        f"/m2/applications/{first_id}/approve", json={"note": "一级通过"}
+    )
+    assert transitioned.status_code == 200
+    pending = approver.get("/m2/applications/pending").json()
+    assert {item["id"]: item["status"] for item in pending["items"]} == {
+        first_id: "PENDING_L2",
+        second_id: "PENDING_L1",
+    }
+
+
+def test_m2_r03_second_stage_without_first_decision_fails_closed(
+    seeded_client: TestClient, seeded_settings, login
+):
+    teacher = _as(seeded_client, login, "teacher")
+    room = _rooms(teacher)[0]
+    application_id = teacher.post(
+        "/m2/applications", json=_body(room["id"], hour=14)
+    ).json()["id"]
+    with connect_database(seeded_settings.database_path) as connection:
+        connection.execute(
+            "UPDATE room_application SET status = 'PENDING_L2' WHERE id = ?",
+            (application_id,),
+        )
+
+    admin = _as(seeded_client, login, "admin")
+    rejected = admin.post(
+        f"/m2/applications/{application_id}/approve", json={"note": "越级审批"}
+    )
+    assert rejected.status_code == 409
+    assert "缺少一级审批记录" in rejected.json()["message"]
+    assert admin.get(f"/m2/applications/{application_id}").json()["status"] == "PENDING_L2"
+
+
+def test_m2_r03_second_level_rejection_releases_the_room(seeded_client: TestClient, login):
+    teacher = _as(seeded_client, login, "teacher")
+    room = _rooms(teacher)[0]
+    application_id = teacher.post("/m2/applications", json=_body(room["id"], hour=11)).json()["id"]
+
+    first_approver = _as(seeded_client, login, "approver")
+    first = first_approver.post(
+        f"/m2/applications/{application_id}/approve", json={"note": "一级通过"}
+    )
+    assert first.status_code == 200
+    assert first.json()["status"] == "PENDING_L2"
+
+    second_approver = _as(seeded_client, login, "admin")
+    rejected = second_approver.post(
+        f"/m2/applications/{application_id}/reject", json={"note": "二级拒绝理由"}
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "REJECTED"
+    assert rejected.json()["decision_note"] == "二级拒绝理由"
+
+    replacement = _as(seeded_client, login, "leader")
+    retry = replacement.post("/m2/applications", json=_body(room["id"], hour=11))
+    assert retry.status_code == 201
 
 
 def test_m2_r03_reject_requires_reason_and_records_it(seeded_client: TestClient, login):
