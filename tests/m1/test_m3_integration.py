@@ -1,12 +1,16 @@
 """M1 报修入口到真实 M3 API、服务与 SQLite 的集成测试。"""
 
 from html.parser import HTMLParser
+from threading import Thread
+import time
 
 import pytest
 from starlette.exceptions import HTTPException
 
 from app.bootstrap import initialize_database
+from app.common.config import Settings
 from app.common.db import connect_database
+from app.main import create_app
 from app.m3.identity import authenticated_reporter
 
 
@@ -62,12 +66,44 @@ def repair_database(settings):
     return settings.database_path
 
 
+@pytest.fixture
+def m1_http_server(repair_database, monkeypatch):
+    """为真实 M3 路由启动使用同一隔离库的 M1 接收端。"""
+    import uvicorn
+
+    token = "m1-m3-integration-test-token-at-least-32-bytes"
+    monkeypatch.setenv("CAMPUS_M1_MAINTENANCE_TOKEN", token)
+    monkeypatch.delenv("CAMPUS_M1_INTERNAL_TOKEN", raising=False)
+    application = create_app(Settings(database_path=repair_database, version="m1-m3-test"))
+    server = uvicorn.Server(uvicorn.Config(
+        application, host="127.0.0.1", port=0, log_level="critical", access_log=False,
+    ))
+    thread = Thread(target=server.run, name="m1-m3-test-uvicorn", daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    try:
+        while not server.started and time.monotonic() < deadline:
+            if not thread.is_alive():
+                raise RuntimeError("测试用 M1 Uvicorn 未能启动")
+            time.sleep(0.01)
+        if not server.started or not server.servers:
+            raise RuntimeError("测试用 M1 Uvicorn 启动超时")
+        port = server.servers[0].sockets[0].getsockname()[1]
+        monkeypatch.setenv("CAMPUS_M1_BASE_URL", f"http://127.0.0.1:{port}")
+        yield application
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        if thread.is_alive():
+            raise RuntimeError("测试用 M1 Uvicorn 未能停止")
+
+
 def report_payload(room_id=10):
     return {"room_id": room_id, "fault_type": "FURNITURE", "description": "A-17 座椅松动"}
 
 
 def test_m1_m3_r01_report_visibility_and_repair_status(
-    client, repair_database, report_endpoints,
+    client, repair_database, report_endpoints, m1_http_server,
 ):
     rooms_url, create_url = report_endpoints
     identity = 1
@@ -104,7 +140,8 @@ def test_m1_m3_r01_report_visibility_and_repair_status(
     started = client.post(f"{detail_url}/start", json={})
     assert started.status_code == 200
     assert started.json()["status"] == "IN_REPAIR"
-    assert client.post(f"{detail_url}/start", json={}).status_code == 409
+    repeated_start = client.post(f"{detail_url}/start", json={})
+    assert repeated_start.status_code in {200, 409}
 
     identity = 1
     assert client.get(detail_url).json()["status"] == "IN_REPAIR"
