@@ -167,25 +167,24 @@ def test_m1_r04_and_r06_operator_commands(booking_database, monkeypatch, capsys)
         assert reservations.detail(db, 1, identifier)["status"] == "NO_SHOW"
 
 
-def test_m1_r04_and_r09_operations_api_requires_admin(client, booking_database, monkeypatch):
-    from types import SimpleNamespace
+def test_m1_r02_operations_endpoints_require_login(client):
+    assert client.get("/m1/operations/rooms/1/code").status_code == 401
+    assert client.get("/m1/operations/rooms/1/opening-hours").status_code == 401
 
-    from app.m1.router import current_user
 
+def test_m1_r04_and_r09_operations_api_use_configured_permission(client, booking_database, monkeypatch, m1_permission_user):
     code_url = "/m1/operations/rooms/1/code"
     stats_url = "/m1/operations/rooms/1/statistics"
     day = START.astimezone(attendance.BEIJING).date()
+    permissions = m1_permission_user
     assert client.get("/m1/operations").status_code == 200
     assert client.get("/assets/m1/operations.js").status_code == 200
-    assert client.get(code_url).status_code == 401
-
-    role = "student"
-    client.app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=1, roles=(role,))
     client.app.state.m1_spaces = AttendanceSpaces()
+    permissions.add("m1:manage_opening_hours")
     assert client.get(code_url).status_code == 403
     assert client.get(stats_url, params={"day": day.isoformat()}).status_code == 403
 
-    role = "admin"
+    permissions.add("m1:operate")
     with connect_database(booking_database) as db:
         db.execute("INSERT INTO room (id, name, capacity) VALUES (1, '测试教室', 12)")
     monkeypatch.delenv("CAMPUS_M1_CHECK_IN_SECRET", raising=False)

@@ -43,3 +43,23 @@ def booking_database(settings, booking_migrations):
             "VALUES (1, 'booker', 'test-only', '测试预约人')"
         )
     return settings.database_path
+
+
+@pytest.fixture
+def m1_permission_user(client):
+    from app.d.auth.dependencies import current_user as auth_current_user
+    from app.d.auth.users import SessionUser
+
+    permissions = set()
+
+    def session_user():
+        return SessionUser(
+            id=1,
+            username="student",
+            display_name="测试用户",
+            roles=("student",),
+            permissions=tuple(sorted(permissions)),
+        )
+
+    client.app.dependency_overrides[auth_current_user] = session_user
+    return permissions
