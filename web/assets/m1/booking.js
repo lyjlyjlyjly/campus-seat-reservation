@@ -346,6 +346,7 @@ async function loadReminders() {
       const item = document.createElement("li");
       item.textContent = `预约 ${entry.reservation_id} · ${messages[entry.kind]}`;
       list.append(item);
+      notifyReminder(entry, messages[entry.kind]);
     }
     byId("reminders-status").textContent = "";
   } catch (error) {
@@ -357,6 +358,67 @@ async function loadReminders() {
     );
   }
 }
+
+const notifiedReminderKeys = new Set();
+
+function notifyReminder(entry, message) {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  const key = `campus-seat-reminder:${entry.reservation_id}:${entry.kind}`;
+  try {
+    if (localStorage.getItem(key)) {
+      notifiedReminderKeys.add(key);
+      return;
+    }
+  } catch {
+    // The in-memory set still prevents duplicates while this page remains open.
+  }
+  if (notifiedReminderKeys.has(key)) return;
+  notifiedReminderKeys.add(key);
+  try {
+    new Notification("自习座位预约提醒", {
+      body: `预约 ${entry.reservation_id} · ${message}`,
+      tag: key,
+      renotify: false,
+    });
+  } catch {
+    notifiedReminderKeys.delete(key);
+    return;
+  }
+  try {
+    localStorage.setItem(key, "1");
+  } catch {
+    // Some browser privacy settings disable local storage.
+  }
+}
+
+const desktopReminderButton = byId("enable-desktop-reminders");
+if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+  desktopReminderButton.textContent = "浏览器桌面提醒已开启";
+  desktopReminderButton.disabled = true;
+}
+
+desktopReminderButton.addEventListener("click", async () => {
+  const status = byId("reminders-permission-status");
+  if (typeof Notification === "undefined") {
+    status.textContent = "此浏览器不支持桌面提醒，页面内提醒仍可使用。";
+    return;
+  }
+  try {
+    const permission = Notification.permission === "granted"
+      ? "granted"
+      : await Notification.requestPermission();
+    if (permission === "granted") {
+      status.textContent = "浏览器桌面提醒已开启。";
+      desktopReminderButton.textContent = "浏览器桌面提醒已开启";
+      desktopReminderButton.disabled = true;
+      await loadReminders();
+    } else {
+      status.textContent = "未开启浏览器桌面提醒，页面内提醒仍可使用。";
+    }
+  } catch {
+    status.textContent = "无法开启浏览器桌面提醒，页面内提醒仍可使用。";
+  }
+});
 
 async function loadHistory() {
   historyList.replaceChildren();
@@ -419,6 +481,9 @@ byId("refresh").addEventListener("click", event => {
 });
 
 initTimeSelectors();
+
+void loadReminders();
+setInterval(() => { void loadReminders(); }, 60_000);
 
 update(search.querySelector('button[type="submit"]'), byId("search-status"), async () => {
   const rooms = await request("/rooms");
