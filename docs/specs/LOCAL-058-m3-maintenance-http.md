@@ -1,6 +1,6 @@
 # LOCAL-058：M3 维修状态经 localhost HTTP 同步到 M1
 
-日期：2026-12-06。需求：M3-R06、M1-R10。责任组：G3。无外部 Issue，使用本地任务编号 LOCAL-058。项目负责人已授权自行确定 G3 实现和接口草案并按组件推进；这是实现授权，不代表 G1/G3 跨组评审已完成。G1 接收端 PR #75 的 CI 已通过，评审与合并待完成；本组件 PR 需请求 G1 对调用契约进行评审。
+日期：2026-12-06。需求：M3-R06、M1-R10。责任组：G3。无外部 Issue，使用本地任务编号 LOCAL-058。项目负责人已授权自行确定 G3 实现和接口草案并按组件推进；这是实现授权，不代表 G1/G3 跨组评审已完成。G1 接收端 PR #75 已于 2026-12-06 合入（`6cb4345`）；本组件 PR 仍需请求 G1 对调用契约进行评审。
 
 ## 范围与约束
 
@@ -45,5 +45,5 @@
 实现与本地验证：
 
 - `python -m pytest tests/m3 -q`：484 passed，2 条依赖弃用警告；包含真实 localhost HTTP、重复开始幂等、代理绕过、占用释放失败重试，以及旧工单无占用时对 M1 404 的幂等处理。
-- `python -m pytest -q`：748 passed、1 failed、5 subtests passed。失败为 `tests/m1/test_m3_integration.py` 未启动 M1 接收端；独立 G1 测试适配任务见 [LOCAL-059](LOCAL-059-m1-m3-http-test-fixture.md)，适配合入后重跑全仓测试。
+- 首次 `python -m pytest -q`（仅 G3 调用端）：748 passed、1 failed、5 subtests passed。失败原因为 `tests/m1/test_m3_integration.py` 未启动 M1 接收端；G1 单独提交 [LOCAL-059](LOCAL-059-m1-m3-http-test-fixture.md) 后，在组合两组提交的临时测试树中复跑：749 passed、5 subtests passed，2 条依赖弃用警告。
 - 本组件 PR 的远端 CI、跨组评审与真实账号/浏览器人工验收：待完成。
