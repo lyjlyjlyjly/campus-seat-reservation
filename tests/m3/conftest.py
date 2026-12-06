@@ -6,7 +6,7 @@ import shutil
 
 import pytest
 
-from app.bootstrap import initialize_database
+from app.bootstrap import find_migrations, initialize_database
 from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
 
@@ -14,6 +14,7 @@ from app.common.db import connect_database
 V1_SHA256 = "a23f6dbaed498d2bfda0d5942306a6d3535b8bf8f724ed0401474ac57259d319"
 SOURCE_MIGRATIONS = PROJECT_ROOT / "database" / "migrations"
 V1_MIGRATION = SOURCE_MIGRATIONS / "V1__init.sql"
+LATEST_SCHEMA_VERSION = len(find_migrations(SOURCE_MIGRATIONS))
 
 
 @pytest.fixture
@@ -58,7 +59,7 @@ def v1_database(tmp_path):
 
 @pytest.fixture
 def database(v1_database, migrations_dir):
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 11
+    assert initialize_database(v1_database, migrations_dir=migrations_dir) == LATEST_SCHEMA_VERSION
     return v1_database
 
 
