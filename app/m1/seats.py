@@ -6,7 +6,13 @@ from sqlite3 import Connection
 from typing import Iterable, Protocol
 
 from app.m1 import maintenance, opening_hours, room_blocks
-from app.m1.reservations import Spaces, interval, occupied
+from app.m1.reservations import (
+    Spaces,
+    interval,
+    occupied,
+    require_room_accessible,
+    seat_accessible,
+)
 
 
 @dataclass(frozen=True)
@@ -24,7 +30,9 @@ class SeatCatalog(Spaces, Protocol):
 def list_seats(
     db: Connection, catalog: SeatCatalog, room_id: int,
     start: datetime, end: datetime, power_only: bool,
+    department_code: str | None = None,
 ) -> list[dict]:
+    require_room_accessible(db, catalog, room_id, department_code)
     start, end = interval(start, end)
     db.execute("BEGIN")
     in_repair = bool(maintenance.active_rooms(db, room_id))
@@ -32,6 +40,8 @@ def list_seats(
     is_closed = bool(opening_hours.closed_rooms(db, start, end, room_id))
     result = []
     for seat in catalog.seats(db, room_id):
+        if not seat_accessible(db, catalog, seat.id, department_code):
+            continue
         if power_only and not seat.has_power:
             continue
         if in_repair:

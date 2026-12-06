@@ -2,10 +2,22 @@
 
 from sqlite3 import Connection
 
-from app.m1.reservations import ReservationError
+from app.m1.reservations import ReservationError, Spaces, require_room_accessible
 
 
-def list_rooms(db: Connection) -> list[dict]:
+def list_rooms(
+    db: Connection, spaces: Spaces | None = None, department_code: str | None = None,
+) -> list[dict]:
+    room_reader = getattr(spaces, "rooms", None)
+    if callable(room_reader):
+        return [
+            {
+                "id": room.id,
+                "name": room.name,
+                "capacity": room.capacity,
+            }
+            for room in room_reader(db, department_code)
+        ]
     return [
         dict(row) for row in db.execute(
             "SELECT id, name, capacity FROM room WHERE is_active = 1 ORDER BY name, id"
@@ -13,7 +25,12 @@ def list_rooms(db: Connection) -> list[dict]:
     ]
 
 
-def room_detail(db: Connection, room_id: int) -> dict:
+def room_detail(
+    db: Connection, room_id: int, spaces: Spaces | None = None,
+    department_code: str | None = None,
+) -> dict:
+    if spaces is not None:
+        require_room_accessible(db, spaces, room_id, department_code)
     row = db.execute(
         "SELECT id, name, capacity FROM room WHERE is_active = 1 AND id = ?", (room_id,)
     ).fetchone()

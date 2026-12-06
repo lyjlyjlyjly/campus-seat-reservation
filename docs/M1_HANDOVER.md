@@ -14,6 +14,6 @@
 
 预约页支持查询站内提醒和本人预约状态历史。提醒随页面查询生成，外部发送及投递计划待确认。预约历史携带 M1 来源与预约引用，M2/M3 回写源待确认。详见 [站内提醒与状态来源](specs/M1-LOCAL-011-reminders-and-history.md)。
 
-管理员可在 `/m1/operations` 配置每周预约开放时段。持久化表 `m1_room_opening_hours` 已列入 M1 SQL 草案并由测试迁移应用。该规则与 D 可预约时段取交集。院系限制仍等待共享用户院系字段，角色动态授权仍由 G2 负责。详见 [开放时段规格](specs/M1-LOCAL-012-opening-hours.md)。
+管理员可在 `/m1/operations` 配置每周预约开放时段。持久化表 `m1_room_opening_hours` 已列入 M1 SQL 草案并由测试迁移应用。该规则与 D 可预约时段取交集。PR #59 提供 D 院系范围 adapter，PR #61 提供会话院系；LOCAL-042 在 M1 房间/座位目录和预约写事务中消费该身份，本地 CI 的 712 项测试通过，待 PR 评审/合入与真实账号/浏览器验收。角色动态授权仍由 G2 负责。详见 [开放时段规格](specs/M1-LOCAL-012-opening-hours.md) 与 [院系访问规格](specs/LOCAL-038-m1-department-visibility.md)。
 
 维修占用记录已纳入 M1 SQL 草案，运营页可查询来源工单及下架、恢复时间。搜索与预约执行 M1 的维修占用限制。M3 调用身份和回写入口待 G3 确认。详见 [维修占用规格](specs/M1-LOCAL-013-maintenance-holds.md)。
