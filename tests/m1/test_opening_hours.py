@@ -1,9 +1,7 @@
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
-
 from app.common.db import connect_database
 from app.m1 import opening_hours
-from app.m1.router import current_user, current_user_id
+from app.m1.router import current_user_id
 from app.m1.seats import Seat
 
 
@@ -18,13 +16,12 @@ class Catalog:
         return seat_id == 31
 
 
-def test_m1_r01_admin_rule_applies_to_search_and_create(client, booking_database):
+def test_m1_r01_opening_hours_use_configured_permission(client, booking_database, m1_permission_user):
     with connect_database(booking_database) as db:
         db.execute("INSERT INTO room (id, name, capacity) VALUES (11, '测试教室', 20)")
     client.app.state.m1_spaces = Catalog()
     client.app.dependency_overrides[current_user_id] = lambda: 1
-    role = "student"
-    client.app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=1, roles=(role,))
+    permissions = m1_permission_user
     start = (datetime.now(opening_hours.BEIJING) + timedelta(days=2)).replace(
         hour=9, minute=0, second=0, microsecond=0,
     )
@@ -35,11 +32,13 @@ def test_m1_r01_admin_rule_applies_to_search_and_create(client, booking_database
     details = "/m1/rooms/11/seats"
     booking = {"seat_id": 31, **params}
 
+    permissions.add("m1:operate")
     assert client.get(rule).status_code == 403
     assert client.put(day_rule, json={"open_hour": 10, "close_hour": 12}).status_code == 403
+    assert client.delete(day_rule).status_code == 403
     assert client.get(ids, params=params).json() == [31]
 
-    role = "admin"
+    permissions.add("m1:manage_opening_hours")
     result = client.put(day_rule, json={"open_hour": 10, "close_hour": 12})
     assert result.status_code == 200
     assert client.get(rule).json() == [result.json()]

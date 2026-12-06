@@ -1,10 +1,8 @@
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
-
 import pytest
 
 from app.common.db import connect_database
-from app.m1.router import current_user, current_user_id
+from app.m1.router import current_user_id
 from app.m1.seats import Seat
 
 TOKEN = "m1-internal-test-token-at-least-32-bytes"
@@ -23,7 +21,7 @@ class RoomBlockCatalog:
 
 
 @pytest.fixture
-def room_block_env(client, booking_database, monkeypatch):
+def room_block_env(client, booking_database, monkeypatch, m1_permission_user):
     with connect_database(booking_database) as db:
         db.executemany(
             "INSERT INTO room (id, name, capacity) VALUES (?, ?, 20)",
@@ -31,12 +29,9 @@ def room_block_env(client, booking_database, monkeypatch):
         )
     client.app.state.m1_spaces = RoomBlockCatalog()
     client.app.dependency_overrides[current_user_id] = lambda: 1
-    role = {"current": "student"}
-    client.app.dependency_overrides[current_user] = lambda: SimpleNamespace(
-        id=1, roles=(role["current"],),
-    )
+    permissions = m1_permission_user
     monkeypatch.setenv("CAMPUS_M1_INTERNAL_TOKEN", TOKEN)
-    return client, booking_database, role
+    return client, booking_database, permissions
 
 
 def _future_day_start():
@@ -71,7 +66,7 @@ def test_internal_room_block_auth_requirements(room_block_env, monkeypatch):
 
 
 def test_room_block_lifecycle_idempotency_interception_and_history(room_block_env):
-    client, _, role = room_block_env
+    client, _, permissions = room_block_env
     start = _future_day_start()
     end = start + timedelta(hours=2)
     payload = {
@@ -135,7 +130,8 @@ def test_room_block_lifecycle_idempotency_interception_and_history(room_block_en
     assert client.get("/m1/rooms/11/available-seats", params=adjacent_params).json() == [31, 32]
     assert client.get("/m1/rooms/12/available-seats", params=overlap_params).json() == [41]
 
-    # Non-admin cannot view block history.
+    # A different M1 permission does not expose operational history.
+    permissions.add("m1:manage_opening_hours")
     assert client.get("/m1/operations/rooms/11/room-blocks").status_code == 403
 
     released = client.delete(f"/m1/internal/room-blocks/{block_id}", headers=AUTH)
@@ -153,7 +149,7 @@ def test_room_block_lifecycle_idempotency_interception_and_history(room_block_en
     assert client.get("/m1/rooms/11/available-seats", params=overlap_params).json() == [31, 32]
     assert client.post("/m1/reservations", json={"seat_id": 31, **overlap_params}).status_code == 201
 
-    role["current"] = "admin"
+    permissions.add("m1:operate")
     history = client.get("/m1/operations/rooms/11/room-blocks")
     assert history.status_code == 200
     assert history.json() == [released_record]

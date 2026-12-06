@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
+from app.d.auth.dependencies import require_permission
 from app.m1 import attendance, maintenance, reminders, reservations, room_blocks, rooms, seats
 
 
@@ -97,9 +98,8 @@ def current_user_id(user=Depends(current_user)) -> int:
     return user.id
 
 
-def require_admin(user=Depends(current_user)) -> None:
-    if "admin" not in user.roles:
-        raise HTTPException(403, "需要管理员权限")
+require_opening_hours_permission = require_permission("m1:manage_opening_hours")
+require_operations_permission = require_permission("m1:operate")
 
 
 def check_in_secret() -> bytes:
@@ -235,7 +235,7 @@ def check_in_reservation(
     )
 
 
-@router.get("/operations/rooms/{room_id}/code", dependencies=[Depends(require_admin)])
+@router.get("/operations/rooms/{room_id}/code", dependencies=[Depends(require_operations_permission)])
 def room_code(request: Request, response: Response, room_id: RoomId):
     secret = check_in_secret()
     room = run(request, rooms.room_detail, room_id, read_only=True)
@@ -244,7 +244,7 @@ def room_code(request: Request, response: Response, room_id: RoomId):
     return {"room": room, "date": day.isoformat(), "code": attendance.daily_code(room_id, day, secret)}
 
 
-@router.get("/operations/rooms/{room_id}/statistics", dependencies=[Depends(require_admin)])
+@router.get("/operations/rooms/{room_id}/statistics", dependencies=[Depends(require_operations_permission)])
 def statistics(
     request: Request, response: Response, room_id: RoomId, day: date,
     adapter: reservations.Spaces = Depends(spaces),
@@ -269,31 +269,31 @@ def reservation_history(
     return run(request, reservations.status_history, user_id, reservation_id, read_only=True)
 
 
-@router.get("/operations/rooms/{room_id}/opening-hours", dependencies=[Depends(require_admin)])
+@router.get("/operations/rooms/{room_id}/opening-hours", dependencies=[Depends(require_opening_hours_permission)])
 def get_opening_hours(request: Request, room_id: RoomId):
     return run(request, rooms.list_opening_hours, room_id, read_only=True)
 
 
-@router.put("/operations/rooms/{room_id}/opening-hours/{weekday}", dependencies=[Depends(require_admin)])
+@router.put("/operations/rooms/{room_id}/opening-hours/{weekday}", dependencies=[Depends(require_opening_hours_permission)])
 def set_opening_hours(request: Request, room_id: RoomId, weekday: Weekday, payload: OpeningHours):
     return run(request, rooms.set_opening_hours, room_id, weekday, payload.open_hour, payload.close_hour)
 
 
 @router.delete(
     "/operations/rooms/{room_id}/opening-hours/{weekday}",
-    dependencies=[Depends(require_admin)], status_code=204, response_class=Response,
+    dependencies=[Depends(require_opening_hours_permission)], status_code=204, response_class=Response,
 )
 def clear_opening_hours(request: Request, room_id: RoomId, weekday: Weekday):
     run(request, rooms.clear_opening_hours, room_id, weekday)
     return Response(status_code=204)
 
 
-@router.get("/operations/rooms/{room_id}/maintenance-history", dependencies=[Depends(require_admin)])
+@router.get("/operations/rooms/{room_id}/maintenance-history", dependencies=[Depends(require_operations_permission)])
 def maintenance_history(request: Request, room_id: RoomId):
     return run(request, maintenance.room_history, room_id, read_only=True)
 
 
-@router.get("/operations/rooms/{room_id}/room-blocks", dependencies=[Depends(require_admin)])
+@router.get("/operations/rooms/{room_id}/room-blocks", dependencies=[Depends(require_operations_permission)])
 def room_block_history(request: Request, room_id: RoomId):
     return run(request, room_blocks.room_history, room_id, read_only=True)
 
