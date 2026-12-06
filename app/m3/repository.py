@@ -150,6 +150,16 @@ def find_start_target(connection: sqlite3.Connection, order_id: int) -> dict | N
     return dict(row) if row is not None else None
 
 
+def find_maintenance_target(connection: sqlite3.Connection, order_id: int) -> dict | None:
+    """提供开始维修前同步 M1 所需的位置字段，不读取工单正文。"""
+    row = connection.execute(
+        """SELECT id, status, assigned_to, room_id, seat_id, started_at
+           FROM repair_order WHERE id = ?""",
+        (order_id,),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
 def find_reporter_target(connection: sqlite3.Connection, order_id: int) -> dict | None:
     """只供已通过动作授权的报修人做对象/状态判断，不授予正文读取权。"""
     row = connection.execute(

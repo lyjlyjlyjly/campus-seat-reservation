@@ -7,6 +7,7 @@ from app.common.db import connect_database
 from app.d.audit import record_event
 from app.d.spaces.adapter import adapter as spaces_adapter
 from app.m3.errors import ReportError
+from app.m3 import m1_maintenance
 from app.m3.models import (
     AcceptanceCreate, AssignmentCreate, ORDER_STATES, ReportCreate, parse_order_id,
 )
@@ -16,7 +17,7 @@ from app.m3.repository import (
     eligible_repairers, find_reporter_target, find_visible_order, insert_repair_order,
     list_dispatch_orders, list_owned_orders, list_assigned_orders, find_start_target,
     list_escalation_events,
-    reassign_assigned_order, reject_pending_order, start_assigned_order,
+    find_maintenance_target, reassign_assigned_order, reject_pending_order, start_assigned_order,
 )
 
 
@@ -225,22 +226,49 @@ def assigned_orders(database_path: Path, user_id: int, status: str | None) -> di
 
 def start_repair(database_path: Path, user_id: int, raw_order_id: str) -> dict:
     _database_ready(database_path)
+    order_id = parse_order_id(raw_order_id)
+    if order_id is None:
+        raise ReportError(404, "not_found", "工单不存在或不可访问")
+
+    # 先用只读连接校验操作并取得位置；关闭该连接后才发 HTTP，避免网络等待时持有 SQLite 锁。
+    with connect_database(database_path, read_only=True) as connection:
+        connection.execute("BEGIN")
+        _schema_ready(connection)
+        _require_active_user(connection, user_id)
+        _require_permission(_permissions_for(connection, user_id), "repair:start")
+        item = find_maintenance_target(connection, order_id)
+        if item is None:
+            raise ReportError(404, "not_found", "工单不存在或不可访问")
+        if item["assigned_to"] != user_id:
+            raise ReportError(403, "forbidden", "只有实际受理人可以开始维修")
+        if item["status"] not in {"ASSIGNED", "IN_REPAIR"}:
+            _require_transition(
+                item["status"], "IN_REPAIR",
+                "工单状态已变化，仅已派单工单可以开始维修，请重新查询",
+            )
+    try:
+        m1_maintenance.hold_order(order_id, item["room_id"], item["seat_id"])
+    except m1_maintenance.M1MaintenanceError as error:
+        raise ReportError(error.status_code, error.code, error.message) from error
+
     with connect_database(database_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
         _schema_ready(connection)
         _require_active_user(connection, user_id)
         _require_permission(_permissions_for(connection, user_id), "repair:start")
-        order_id = parse_order_id(raw_order_id)
         item = None if order_id is None else find_start_target(connection, order_id)
         if item is None:
             raise ReportError(404, "not_found", "工单不存在或不可访问")
         if item["assigned_to"] != user_id:
             raise ReportError(403, "forbidden", "只有实际受理人可以开始维修")
-        _require_transition(
-            item["status"], "IN_REPAIR", "工单状态已变化，仅已派单工单可以开始维修，请重新查询",
-        )
-        if start_assigned_order(connection, order_id, user_id) != 1:
-            raise ReportError(409, "conflict", "工单状态已变化，本次未开始维修，请重新查询")
+        if item["status"] == "ASSIGNED":
+            if start_assigned_order(connection, order_id, user_id) != 1:
+                raise ReportError(409, "conflict", "工单状态已变化，本次未开始维修，请重新查询")
+        elif item["status"] != "IN_REPAIR":
+            _require_transition(
+                item["status"], "IN_REPAIR",
+                "工单状态已变化，仅已派单工单可以开始维修，请重新查询",
+            )
         summary = connection.execute(
             "SELECT id, status, started_at, updated_at FROM repair_order WHERE id = ?", (order_id,),
         ).fetchone()
@@ -292,12 +320,19 @@ def accept_repair(
             raise ReportError(404, "not_found", "工单不存在或不可访问")
         if item["reporter_id"] != user_id:
             raise ReportError(403, "forbidden", "只有报修人可以验收该工单")
-        _require_transition(
-            item["status"], "DONE",
-            "工单状态已变化，仅待验收工单可以验收，请重新查询",
-        )
-        if accept_pending_order(connection, order_id, user_id, payload.rating) != 1:
-            raise ReportError(409, "conflict", "工单状态已变化，本次未验收，请重新查询")
+        if item["status"] == "DONE":
+            saved_rating = connection.execute(
+                "SELECT rating FROM repair_order WHERE id = ?", (order_id,),
+            ).fetchone()["rating"]
+            if saved_rating != payload.rating:
+                raise ReportError(409, "conflict", "工单已验收；重试时须沿用原评价")
+        else:
+            _require_transition(
+                item["status"], "DONE",
+                "工单状态已变化，仅待验收工单可以验收，请重新查询",
+            )
+            if accept_pending_order(connection, order_id, user_id, payload.rating) != 1:
+                raise ReportError(409, "conflict", "工单状态已变化，本次未验收，请重新查询")
         summary = connection.execute(
             """SELECT id, status, completed_at, accepted_at, rating, updated_at
                FROM repair_order WHERE id = ?""", (order_id,),
@@ -305,6 +340,14 @@ def accept_repair(
         if summary is None:
             raise RuntimeError("验收后无法读取状态")
         result = dict(summary)
+    # DONE 已提交后才释放 M1 占用；失败返回明确错误，相同验收请求可重试该释放。
+    try:
+        m1_maintenance.release_order(order_id)
+    except m1_maintenance.M1MaintenanceError as error:
+        raise ReportError(
+            503, "dependency_unavailable",
+            "验收状态已保存，但 M1 座位恢复未同步；请以相同请求重试",
+        ) from error
     return result  # 必须完成 COMMIT；不经详情接口，不隐式授予正文读取权。
 
 

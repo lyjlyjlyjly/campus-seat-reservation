@@ -1,5 +1,7 @@
 # M3 整合交接（唯一维护入口）
 
+2026-12-06 LOCAL-058 候选实现：开始维修前关闭 M3 只读连接，再经 loopback HTTP 请求 M1 建立幂等维修占用；占用确认后才提交 `IN_REPAIR`。报修人验收提交 `DONE` 后调用 M1 释放，占用失败时保存明确错误并允许相同验收请求重试。专用配置为 `CAMPUS_M1_BASE_URL`（默认 `http://127.0.0.1:8000`）与 `CAMPUS_M1_MAINTENANCE_TOKEN`；客户端禁用环境代理。M3 专项测试和真实 Uvicorn→Uvicorn HTTP 测试通过。G1 接收端 PR #75 的 CI 已通过但评审/合并待完成；当前记录为用户授权下的 G3 候选实现，不代表跨组评审已完成。详见 [LOCAL-058](../specs/LOCAL-058-m3-maintenance-http.md) 与 [LOCAL-057](../specs/LOCAL-057-m1-maintenance-seat-api.md)。
+
 2026-12-06 LOCAL-054：PR #70 已由合并提交 `f10635d` 接入 main，提供 G2 `record_event` API；本分支仅为初次派单和重新派单在同一事务追加 `m3.work_order.assigned` / `m3.work_order.reassigned` 事件，审计写入失败须回滚工单更新。当前只做本地提交，按组件顺序另行安排发布。详见 [LOCAL-054](../specs/LOCAL-054-m3-d-r05-audit.md)。
 
 2026-12-05 LOCAL-035 G3 候选实现：V8 为 `repair_order` 增加可空 `seat_id` 外键，保留房间级报修及既有历史工单。报修页通过 `GET /m3/rooms/{room_id}/seats` 取得启用座位的 `id/label/location/has_power`；`POST /m3/work-orders` 接受可选 `seat_id`，空值表示房间级报修，创建响应、本人/派单/受理列表及可见详情返回 `seat_id/seat_label/seat_location`。服务在同一写事务内通过 D 只读 adapter 复核座位仍启用且属于所选房间；不匹配时拒绝并且不创建工单。新增外键及 D adapter 消费契约仍需跨组评审，真实账号/浏览器验收待完成。详见 [LOCAL-035](../specs/LOCAL-035-m3-seat-reporting.md)。
