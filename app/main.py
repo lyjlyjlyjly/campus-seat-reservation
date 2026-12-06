@@ -11,17 +11,30 @@ from app.common.config import PROJECT_ROOT, Settings, get_settings
 from app.common.db import connect_database
 from app.d.auth.errors import install_error_handlers
 from app.d.auth.router import router as auth_router
+from app.d.spaces import SpacesAdapter, adapter as spaces_adapter
+from app.d.spaces.router import router as spaces_router
 from app.m1.router import router as m1_router
 from app.m2.router import router as m2_router
 from app.m3.router import router as m3_router
+
+
+def _configured_spaces_adapter(settings: Settings) -> Optional[SpacesAdapter]:
+    try:
+        with connect_database(settings.database_path, read_only=True) as db:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+    except (OSError, sqlite3.Error):
+        return None
+    return spaces_adapter if version >= 7 else None
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     settings = settings or get_settings()
     application = FastAPI(title="校园资源服务平台", version=settings.version)
     application.state.settings = settings
+    application.state.m1_spaces = _configured_spaces_adapter(settings)
     install_error_handlers(application)
     application.include_router(auth_router, prefix="/m2")
+    application.include_router(spaces_router, prefix="/d/spaces")
     application.include_router(m1_router, prefix="/m1", tags=["M1 自习座位预约"])
     application.include_router(m2_router, prefix="/m2", tags=["M2 教室借用审批"])
     application.include_router(m3_router, prefix="/m3", tags=["M3 设施报修"])

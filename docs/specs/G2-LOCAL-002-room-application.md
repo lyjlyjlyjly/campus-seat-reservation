@@ -2,7 +2,7 @@
 
 原任务日期：2026-10-20。原分支记录：方案已由用户确认，按模块实施，交付后待人工验收。
 
-2026-11-27 文档整合草稿，来源为 `dd7474918e9ca956e8fb2549fd6ea0ee1ac58042`。原编号为 SPEC-002，整合时改用组内任务编号。以下实现说明已按该分支代码校正：房间列表为 `GET /m2/rooms`，时长上限为 `app/m2/times.py` 中固定的 `MAX_HOURS = 4`。2026-10-21 的结果和实验保留原日期与命令；本次未重新执行这些验证。
+2026-11-27 文档整合草稿，来源为 `dd7474918e9ca956e8fb2549fd6ea0ee1ac58042`。原编号为 SPEC-002，整合时改用组内任务编号。以下实现说明已按该分支代码校正：房间列表为 `GET /m2/rooms`。LOCAL-036 在候选分支将时长上限改为可配置的 `CAMPUS_M2_MAX_BOOKING_HOURS`，默认 4 小时、范围 1–4，并提供 `GET /m2/booking-policy`。2026-10-21 的结果和实验保留原日期与命令；本次验证结果见 LOCAL-036。
 
 需求：[M2-R01](../requirements.md)（申请角色门槛）、[M2-R02](../requirements.md)（教室、时段、用途和人数）、[M2-R03](../requirements.md) 的一级审批部分。认证前置见 [G2-LOCAL-001](G2-LOCAL-001-auth-session-rbac.md)。
 
@@ -15,7 +15,7 @@
 ## 范围
 
 - `room_application` 表（DDL 见下）与只读的 `room` 主数据引用。
-- 接口：`GET /m2/rooms`（登录后读取可申请房间）、`POST /m2/applications`、`GET /m2/applications`（本人申请，可按状态筛选）、`GET /m2/applications/pending`（审批人待审列表）、`GET /m2/applications/{id}`（本人或有审批权限者查看详情）、`POST /m2/applications/{id}/approve`、`POST /m2/applications/{id}/reject`。
+- 接口：`GET /m2/rooms`（登录后读取可申请房间）、`GET /m2/booking-policy`（登录后读取最大借用时长）、`POST /m2/applications`、`GET /m2/applications`（本人申请，可按状态筛选）、`GET /m2/applications/pending`（审批人待审列表）、`GET /m2/applications/{id}`（本人或有审批权限者查看详情）、`POST /m2/applications/{id}/approve`、`POST /m2/applications/{id}/reject`。
 - 校验：必填、整点、时长、过去时间、容量、房间状态、同房间时段重叠。
 - `tests/m2/` 下按需求 ID 命名的行为测试，覆盖成功与拒绝路径。
 
@@ -25,7 +25,7 @@
 
 ## 约束
 
-- 单次最长 4 小时，实现使用 `MAX_HOURS = 4` 常量；尚未实现原方案中拟议的环境变量配置。页面时长选项同步为 1–4 小时。
+- 单次最多 4 小时；LOCAL-036 用 `CAMPUS_M2_MAX_BOOKING_HOURS` 将上限配置为 1–4 小时的整数，缺省为 4。无效配置使策略和创建接口返回 503；页面按 `GET /m2/booking-policy` 仅显示当前允许的选项。
 - 服务端按 `Asia/Shanghai` 校验本地整点与开放时间，落库和 JSON 时间字段使用 UTC 文本。页面负责格式化展示；不做跨时区用户支持。
 - 人数为 `1..min(room.capacity, 500)` 的整数；`room.is_active = 0` 的房间不可申请。
 - 时段重叠判定只对占用状态（`PENDING_L1`、`PENDING_L2`、`APPROVED`）生效；重叠返回 `409`，表示输入与现有记录冲突。
@@ -93,7 +93,7 @@ CREATE INDEX room_application_applicant ON room_application (applicant_id);
 
 ## 验证计划
 
-整合后的待执行命令：`python -m pytest tests/m2 -q`、`python scripts/ci.py`；本机 `uvicorn` + `curl` 走一遍“teacher 申请 → approver 通过 → 重复审批 409”。实际结果须另记日期和提交号。本次文档整理未运行这些验证。
+整合后的验证命令：`python -m pytest tests/m2 -q`、`python scripts/ci.py`；本机 `uvicorn` + `curl` 走一遍“teacher 申请 → approver 通过 → 重复审批 409”。LOCAL-036 的策略 API、动态表单选项和无效配置验证单独记于对应规格。本次文档整理未运行这些验证。
 
 ## 实际结果（2026-10-21，原分支记录）
 
