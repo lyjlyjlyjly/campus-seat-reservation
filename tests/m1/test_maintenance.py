@@ -1,12 +1,11 @@
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 
 import pytest
 
 from app.common.db import connect_database
 from app.m1 import maintenance
 from app.m1.errors import ReservationError
-from app.m1.router import current_user, current_user_id
+from app.m1.router import current_user_id
 from app.m1.seats import Seat
 
 
@@ -21,7 +20,7 @@ class MaintenanceCatalog:
         return seat_id in (31, 32, 41)
 
 
-def test_m1_r10_maintenance_blocks_booking_and_retries_preserve_source(client, booking_database):
+def test_m1_r10_maintenance_blocks_booking_and_retries_preserve_source(client, booking_database, m1_permission_user):
     with connect_database(booking_database) as db:
         db.executemany(
             "INSERT INTO room (id, name, capacity) VALUES (?, ?, 20)",
@@ -29,8 +28,7 @@ def test_m1_r10_maintenance_blocks_booking_and_retries_preserve_source(client, b
         )
     client.app.state.m1_spaces = MaintenanceCatalog()
     client.app.dependency_overrides[current_user_id] = lambda: 1
-    role = "student"
-    client.app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=1, roles=(role,))
+    permissions = m1_permission_user
     start = (datetime.now(timezone.utc) + timedelta(days=2)).replace(
         minute=0, second=0, microsecond=0,
     )
@@ -60,6 +58,7 @@ def test_m1_r10_maintenance_blocks_booking_and_retries_preserve_source(client, b
     assert book(32).status_code == 409
     assert client.get("/m1/reservations").json()[0]["status"] == "BOOKED"
     assert client.get("/m1/rooms/12/available-seats", params=interval).json() == [41]
+    permissions.add("m1:manage_opening_hours")
     assert client.get(history_url).status_code == 403
 
     with connect_database(booking_database) as db:
@@ -75,7 +74,7 @@ def test_m1_r10_maintenance_blocks_booking_and_retries_preserve_source(client, b
     assert client.get(search, params=interval).json() == [32]
     assert book(32).status_code == 201
 
-    role = "admin"
+    permissions.add("m1:operate")
     history = client.get(history_url).json()
     assert {entry["source_id"] for entry in history} == {100, 101}
     assert all(entry["source_module"] == "M3" and entry["released_at"] for entry in history)
