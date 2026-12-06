@@ -1,7 +1,7 @@
-"""M2 数据访问：教室申请与一级审批。
+"""M2 数据访问：教室申请与两级审批。
 
 写入集中在显式 `BEGIN IMMEDIATE` 事务里：同一教室的「查冲突 → 落库」必须是原子的，
-否则并发的两个申请会同时通过校验。审批同理，状态只在 PENDING_L1 时允许改变。
+否则并发的两个申请会同时通过校验。审批同理，状态更新只允许从当前待审阶段推进。
 """
 
 import sqlite3
@@ -9,7 +9,11 @@ from typing import Optional
 
 from app.common.db import connect_database
 
-STATUS_PENDING = "PENDING_L1"
+STATUS_PENDING_L1 = "PENDING_L1"
+STATUS_PENDING_L2 = "PENDING_L2"
+PENDING_STATUSES = (STATUS_PENDING_L1, STATUS_PENDING_L2)
+# 新申请始终从一级审批开始；保留别名供现有本模块调用点使用。
+STATUS_PENDING = STATUS_PENDING_L1
 WITHDRAWABLE_STATUSES = ("PENDING_L1", "PENDING_L2")
 STATUS_CANCELLED = "CANCELLED"
 STATUS_APPROVED = "APPROVED"
@@ -157,19 +161,30 @@ def create_application(
 def decide_application(
     database_path, *, application_id: int, approver_id: int, approved: bool, note: Optional[str]
 ) -> dict:
-    new_status = STATUS_APPROVED if approved else STATUS_REJECTED
     with connect_database(database_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
-            "SELECT id, applicant_id, status FROM room_application WHERE id = ?",
+            "SELECT id, applicant_id, status, decided_by FROM room_application WHERE id = ?",
             (application_id,),
         ).fetchone()
         if row is None:
             raise ApplicationRejected(404, "not_found", "申请不存在")
-        if row["status"] != STATUS_PENDING:
+        if row["status"] not in PENDING_STATUSES:
             raise ApplicationRejected(409, "conflict", "该申请已被处理，不能重复审批")
         if row["applicant_id"] == approver_id:
             raise ApplicationRejected(409, "conflict", "不能审批自己提交的申请")
+
+        if row["status"] == STATUS_PENDING_L2:
+            if row["decided_by"] is None:
+                raise ApplicationRejected(409, "conflict", "缺少一级审批记录，不能进行二级审批")
+            if row["decided_by"] == approver_id:
+                raise ApplicationRejected(409, "conflict", "二级审批必须由另一位审批人处理")
+        if not approved:
+            new_status = STATUS_REJECTED
+        elif row["status"] == STATUS_PENDING_L1:
+            new_status = STATUS_PENDING_L2
+        else:
+            new_status = STATUS_APPROVED
 
         cursor = connection.execute(
             """
@@ -178,7 +193,7 @@ def decide_application(
                 updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
             WHERE id = ? AND status = ?
             """,
-            (new_status, approver_id, note, application_id, STATUS_PENDING),
+            (new_status, approver_id, note, application_id, row["status"]),
         )
         if cursor.rowcount != 1:  # 并发下被别人抢先处理
             raise ApplicationRejected(409, "conflict", "该申请已被处理，请刷新后重试")

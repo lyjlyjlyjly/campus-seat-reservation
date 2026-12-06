@@ -40,7 +40,7 @@ AI 初始建议与采用方案：A。人的授权依据：用户于 2026-12-05 �
 
 ## 约束与待办
 
-仓库现提供 systemd 周期调度模板，安装方式与主机限制见 [LOCAL-030](LOCAL-030-m2-timeout-scheduler.md)。模板不等同于真实环境已部署：负责人仍需配置 `M2_APPROVAL_TIMEOUT_HOURS`、同一数据库路径、服务账号和 unit 路径，并安装、启用与验收 timer。二级审批的转换逻辑仍未实现；其完成后须确认每级开始处理时更新 `updated_at`，并将处理队列测试扩展到该状态。M2-R06 座位占用写回、D-R05 审计不在本 PR 范围。
+仓库现提供 systemd 周期调度模板，安装方式与主机限制见 [LOCAL-030](LOCAL-030-m2-timeout-scheduler.md)。模板不等同于真实环境已部署：负责人仍需配置 `M2_APPROVAL_TIMEOUT_HOURS`、同一数据库路径、服务账号和 unit 路径，并安装、启用与验收 timer。LOCAL-040 补入二级审批转换，并在进入 PENDING_L2 时更新 `updated_at`，使现有超时处理按当前阶段重新计时；其 GitHub CI 与评审仍待完成。M2-R06 座位占用写回、D-R05 审计不在该组件范围。
 
 ## 实际验证与交付
 

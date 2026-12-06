@@ -32,6 +32,13 @@ def test_static_assets_are_served(seeded_client: TestClient):
         assert response.status_code == 200, path
         assert len(response.text) > 200, path
 
+    approve_page = seeded_client.get("/m2/approve").text
+    approve_script = seeded_client.get("/assets/m2.js").text
+    assert "两级审批" in approve_page
+    assert "审批阶段" in approve_page
+    assert "一级通过" in approve_script
+    assert "二级通过" in approve_script
+
 
 def test_m2_r05_cancel_endpoint_documents_allowed_states(seeded_client: TestClient):
     response = seeded_client.get("/openapi.json")
@@ -41,6 +48,13 @@ def test_m2_r05_cancel_endpoint_documents_allowed_states(seeded_client: TestClie
     assert "PENDING_L1" in operation["description"]
     assert "PENDING_L2" in operation["description"]
     assert "已审批或已结束" in operation["description"]
+
+
+def test_m2_r03_pending_endpoint_documents_both_stages(seeded_client: TestClient):
+    response = seeded_client.get("/openapi.json")
+    assert response.status_code == 200
+    operation = response.json()["paths"]["/m2/applications/pending"]["get"]
+    assert operation["summary"] == "列出一级和二级待审批申请"
 
 
 def test_login_page_lists_only_fictional_demo_accounts(seeded_client: TestClient):

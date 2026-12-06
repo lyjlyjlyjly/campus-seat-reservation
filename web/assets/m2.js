@@ -237,7 +237,9 @@
       var action = approved ? "approve" : "reject";
       feedback(note, "正在提交审批…", "warn");
       request("POST", "/m2/applications/" + item.id + "/" + action, body).then(function (updated) {
-        feedback(note, "已" + (approved ? "通过" : "驳回") + "：" + describe(updated), "ok");
+        var result = updated.status === "PENDING_L2" ? "一级审批通过，申请进入二级审批。" :
+          updated.status === "APPROVED" ? "二级审批通过，申请已完成。" : "申请已驳回。";
+        feedback(note, result + " " + describe(updated), "ok");
         load();
       }).catch(function (error) {
         feedback(note, error.message, "bad");
@@ -263,12 +265,20 @@
           cell(row, item.room.name);
           cell(row, localTime(item));
           cell(row, item.purpose + "（" + item.attendee_count + " 人）");
+          var stage = cell(row, "");
+          stage.appendChild(badge(item.status));
+          if (item.status === "PENDING_L2" && item.decided_by_name) {
+            var firstApprover = document.createElement("div");
+            firstApprover.className = "hint";
+            firstApprover.textContent = "一级审批人：" + item.decided_by_name;
+            stage.appendChild(firstApprover);
+          }
           var actions = document.createElement("td");
           var pass = document.createElement("button");
-          pass.textContent = "通过";
+          pass.textContent = item.status === "PENDING_L1" ? "一级通过" : "二级通过";
           pass.addEventListener("click", function () { decide(item, true); });
           var reject = document.createElement("button");
-          reject.textContent = "驳回";
+          reject.textContent = item.status === "PENDING_L1" ? "一级驳回" : "二级驳回";
           reject.className = "danger";
           reject.style.marginLeft = ".4rem";
           reject.addEventListener("click", function () { decide(item, false); });
