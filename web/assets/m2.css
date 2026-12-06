@@ -74,6 +74,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); }
 th { color: var(--muted); font-weight: 600; }
+.table-scroll { overflow-x: auto; }
 
 .badge {
   display: inline-block;

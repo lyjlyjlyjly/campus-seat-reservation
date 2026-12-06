@@ -3,6 +3,7 @@
 import sqlite3
 
 from app.common.db import connect_database
+from app.d.audit import record_event
 
 
 class RolePermissionError(Exception):
@@ -45,7 +46,7 @@ def list_permissions(database_path) -> list[dict]:
 
 
 def replace_role_permissions(
-    database_path, role_code: str, permission_codes: list[str]
+    database_path, role_code: str, permission_codes: list[str], *, actor_user_id: int
 ) -> dict:
     if len(set(permission_codes)) != len(permission_codes):
         raise RolePermissionError(422, "invalid_request", "权限码不能重复")
@@ -77,4 +78,12 @@ def replace_role_permissions(
             "INSERT INTO role_permission (role_id, permission_id) VALUES (?, ?)",
             [(role["id"], permission_ids[code]) for code in permission_codes],
         )
-        return _role_item(connection, role)
+        item = _role_item(connection, role)
+        record_event(
+            connection,
+            actor_user_id,
+            "auth.role.permissions_replaced",
+            "role",
+            role["id"],
+        )
+        return item

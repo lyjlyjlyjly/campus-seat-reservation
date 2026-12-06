@@ -4,6 +4,8 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Optional
 
+from app.d.audit import record_event
+
 
 @dataclass(frozen=True)
 class Credentials:
@@ -114,7 +116,11 @@ def list_users(connection: sqlite3.Connection) -> list[dict]:
 
 
 def assign_department(
-    connection: sqlite3.Connection, user_id: int, department_code: Optional[str]
+    connection: sqlite3.Connection,
+    user_id: int,
+    department_code: Optional[str],
+    *,
+    actor_user_id: int,
 ) -> dict:
     """为账号设置启用院系或清除归属；调用方须在写事务中调用。"""
     user = connection.execute(
@@ -136,6 +142,13 @@ def assign_department(
     connection.execute(
         "UPDATE app_user SET department_code = ? WHERE id = ?",
         (department_code, user_id),
+    )
+    record_event(
+        connection,
+        actor_user_id,
+        "auth.user.department_assigned",
+        "app_user",
+        user_id,
     )
     return {
         "id": user["id"],

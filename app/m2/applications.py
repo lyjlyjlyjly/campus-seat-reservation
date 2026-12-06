@@ -8,6 +8,7 @@ import sqlite3
 from typing import Optional
 
 from app.common.db import connect_database
+from app.d.audit import record_event
 
 STATUS_PENDING_L1 = "PENDING_L1"
 STATUS_PENDING_L2 = "PENDING_L2"
@@ -200,6 +201,13 @@ def decide_application(
         updated = connection.execute(
             _APPLICATION_SQL + " WHERE a.id = ?", (application_id,)
         ).fetchone()
+        record_event(
+            connection,
+            approver_id,
+            "m2.application.approved" if approved else "m2.application.rejected",
+            "room_application",
+            application_id,
+        )
     return _serialize(updated)
 
 

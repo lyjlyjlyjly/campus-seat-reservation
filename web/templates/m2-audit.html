@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>操作审计 · 校园资源服务平台</title>
+  <link rel="stylesheet" href="/assets/m2.css">
+</head>
+<body>
+  <header class="m2">
+    <h1>操作审计</h1>
+    <p>仅显示关键管理操作的时间、操作者 ID、动作和对象引用，不包含业务备注或个人资料。<a href="/m2/approve">返回审批台</a> · <a href="/m2/login">切换账号</a></p>
+  </header>
+  <main class="m2">
+    <section class="card" aria-labelledby="audit-heading">
+      <h2 id="audit-heading">近期事件</h2>
+      <p class="hint">时间为 UTC；每次最多读取 50 条，可继续载入更早记录。</p>
+      <div class="row">
+        <button id="audit-refresh" class="ghost" type="button">刷新</button>
+        <button id="audit-older" class="ghost" type="button" disabled>更早记录</button>
+      </div>
+      <p id="audit-feedback" class="feedback" role="status" aria-live="polite"></p>
+      <div class="table-scroll">
+        <table id="audit-table">
+          <thead><tr><th>ID</th><th>时间（UTC）</th><th>操作者 ID</th><th>动作</th><th>对象类型</th><th>对象 ID</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script src="/assets/d/audit/events.js" defer></script>
+</body>
+</html>

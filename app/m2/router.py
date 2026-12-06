@@ -11,10 +11,12 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app.common.config import PROJECT_ROOT
+from app.common.db import connect_database
 
 from app.d.auth.dependencies import current_user, require_permission
 from app.d.auth.errors import api_error
 from app.d.auth.users import SessionUser
+from app.d.audit import list_events
 from app.m2 import applications
 from app.m2.times import InvalidBookingConfiguration, InvalidPeriod, max_booking_hours, parse_period
 
@@ -55,6 +57,12 @@ def _rejected(error: applications.ApplicationRejected) -> Exception:
     return api_error(error.status_code, error.message, error.code)
 
 
+def audit_admin(user: SessionUser = Depends(current_user)) -> SessionUser:
+    if "admin" not in user.roles:
+        raise api_error(403, "需要管理员角色")
+    return user
+
+
 @router.get("/login", include_in_schema=False)
 def login_page() -> FileResponse:
     """登录页公开可访问；页面本身不渲染任何用户数据。"""
@@ -69,6 +77,26 @@ def apply_page() -> FileResponse:
 @router.get("/approve", include_in_schema=False)
 def approve_page() -> FileResponse:
     return FileResponse(_TEMPLATES / "m2-approve.html")
+
+
+@router.get("/audit", include_in_schema=False)
+def audit_page(_user: SessionUser = Depends(audit_admin)) -> FileResponse:
+    return FileResponse(
+        _TEMPLATES / "m2-audit.html",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/audit/events", tags=["操作审计"])
+def get_audit_events(
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=100),
+    before_id: Optional[int] = Query(default=None, gt=0),
+    _user: SessionUser = Depends(audit_admin),
+) -> dict:
+    with connect_database(request.app.state.settings.database_path, read_only=True) as connection:
+        items = list_events(connection, limit=limit, before_id=before_id)
+    return {"items": items}
 
 
 @router.get("/rooms", tags=["M2 教室借用"])

@@ -56,7 +56,7 @@ M3 service 在真实连接中复核 ACTIVE 身份和数据库权限。查询通�
 - G2 的会话、固定 RBAC、教室申请及页面已随 PR #28 接入；LOCAL-037 在现有角色表上增加管理员权限映射管理。规格见 [G2-LOCAL-001](specs/G2-LOCAL-001-auth-session-rbac.md)、[G2-LOCAL-002](specs/G2-LOCAL-002-room-application.md)、[LOCAL-012](specs/LOCAL-012-g2-integration.md) 与 [LOCAL-037](specs/LOCAL-037-dynamic-role-permissions.md)。接口为 `current_user(request)`/`SessionUser`，认证路径为 `/m2/auth/*`，登录页为 `/m2/login`。
 - M3 的 `repair:report`、`repair:read_own`、`repair:assign`、`repair:read_assigned`、`repair:start` 已由 V3 初始化，并沿用固定角色映射（见 [LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)）。该映射仍是暂定契约，待 G2/迁移负责人评审；模块不自动创建权限或按角色名绕过检查。
 - 每次连接启用外键并明确事务范围；输入值采用 SQL 参数绑定，连接用完关闭。模块测试使用独立临时 SQLite，不读取开发库。
-- M3 当前可经接口到达的状态为 `REPORTED → ASSIGNED → IN_REPAIR → PENDING_ACCEPTANCE → DONE`，待验收也可驳回回到 `IN_REPAIR`；`DONE`、`accepted_at` 与 `rating` 由 V4 提供结构，LOCAL-023 开放报修人验收与评价。LOCAL-035 在候选分支完成座位报修；PR #67 已合入超时升级扫描、受限查询、幂等 CLI 和 systemd timer 模板，真实 Linux 部署仍待验收；图片与 M3→M1 写回尚未实现，写回取舍见 [ADR-003](../.agents/notes/proposed/architecture/2026-10-20-adr-003-seat-state-integration.md)。
+- M3 当前可经接口到达的状态为 `REPORTED → ASSIGNED → IN_REPAIR → PENDING_ACCEPTANCE → DONE`，待验收也可驳回回到 `IN_REPAIR`；`DONE`、`accepted_at` 与 `rating` 由 V4 提供结构，LOCAL-023 开放报修人验收与评价。PR #55 已合入座位报修；PR #67 已合入超时升级扫描、受限查询、幂等 CLI 和 systemd timer 模板，真实 Linux 部署仍待验收；图片与 M3→M1 写回尚未实现，写回取舍见 [ADR-003](../.agents/notes/proposed/architecture/2026-10-20-adr-003-seat-state-integration.md)。
 
 ## 后续接入顺序
 
@@ -64,4 +64,4 @@ M3 service 在真实连接中复核 ACTIVE 身份和数据库权限。查询通�
 2. 应用只在检测到 V7 或更新 schema 后注入 M1 的 D adapter；旧版库需先应用迁移并重启应用。V6 来源字段评审、M2 审批端对 M1 的调用和 M3→M1 写回仍未接入；M3 权限映射仍待 G2 与迁移负责人评审。
 3. 在已准备的真实演示环境完成登录、报修、派单、开始维修、提交完工、验收/驳回、对象隔离、失败提示和浏览器交互验收，实际填写验收人与结果。
 
-需求状态以 [需求基线](requirements.md) 为准。服务器部署、生产审批、D-R05 审计、定时任务和跨模块写回继续保留在后续范围。
+需求状态以 [需求基线](requirements.md) 为准。D-R05 共享 V12 schema 见 PR #69，G2 审计 API/页面候选见 LOCAL-052；M1/M3 事件调用仍待组内接入。服务器部署、生产审批、定时任务和跨模块写回继续保留在后续范围。
