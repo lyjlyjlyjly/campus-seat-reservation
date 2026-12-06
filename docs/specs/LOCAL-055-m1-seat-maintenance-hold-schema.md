@@ -39,7 +39,10 @@
 
 实际结果：
 
-- 修订后的迁移专项与 V12 审计迁移测试：`4 passed`。
+- 修订后的迁移专项与 V12 审计迁移测试：`4 passed`；连同既有 M1 V5 迁移断言共 `7 passed`。
 - `python scripts/check_notes.py`：通过。
 - `git diff --check`：通过。
-- 完整仓库 CI 将在最终迁移修订提交后重跑；PR 远端检查和跨组 review 以最新提交为准，不预填评审人。
+- `python scripts/ci.py`：通过单模块/提交格式、Agent Note、Python 编译及全仓行为测试；`744 passed`，耗时 184.06 秒。
+- 首次全量检查发现 M1 迁移测试仍只预期 `room_id` 外键；更新为同时断言 `seat_id` 后再次全量检查通过。
+- 运行环境有两条 FastAPI/Starlette 现存弃用提示。
+- PR 最新提交的远端检查和跨组 review：推送后核实；不预填评审人。
