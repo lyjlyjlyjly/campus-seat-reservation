@@ -34,4 +34,8 @@
 
 ## 验证记录
 
-待实施后记录本地专项检查结果及 CI 结果。真实三组评审、部署和人工验收不由本规格替代。
+- `tests/m3/test_d_r05_audit_schema.py`、`tests/m3/test_schema.py`、`tests/m3/test_m1_reservation_migration.py`：95 项通过。
+- `scripts/ci.py`：Git 范围/提交格式门禁、Note 检查、Python 编译及全量行为测试通过；727 项测试通过。运行环境报告两项来自 FastAPI/Starlette 的弃用提示。
+- GitHub PR CI 和浏览器/部署验收待执行。
+
+负责人确认 LOCAL-050 契约已完成协调；该确认未代替 PR 平台 review。部署和人工验收不由本规格替代。
