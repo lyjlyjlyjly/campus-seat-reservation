@@ -40,5 +40,7 @@
 
 ## 验证计划与限制
 
-- 运行 `python -m pytest tests/m2 -q` 和 `python scripts/ci.py`；记录实际结果。
+- `python -m pytest tests/m2 -q`：42 passed。
+- `node --check web/assets/m2.js` 与 `git diff --check`：通过。
+- `python scripts/ci.py`：685 passed，所有检查通过；有 1 条 Starlette/httpx 弃用警告。
 - 浏览器实点、真实账号和部署进程环境变量仍需演示环境验收。
