@@ -34,6 +34,11 @@ def test_homepage_links_every_module_page_without_creating_database(
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert "校园资源服务平台" in response.text
+    for internal_copy in (
+        "开发检查", "本机演示需先执行", "三组页面已接入", "接入位置",
+        "/health", "/version", "/docs",
+    ):
+        assert internal_copy not in response.text
     for module in ("/m1", "/m2", "/m3"):
         assert module in response.text
     parser = Links()

@@ -12,62 +12,35 @@
         <p class="eyebrow">CAMPUS RESOURCE SERVICES</p>
         <h1>校园资源服务平台</h1>
         <p class="intro">自习座位、教室借用、设施报修，汇入同一个校园服务入口。</p>
-        <p class="status">三组页面已接入 · 部分业务仍依赖公共数据与权限初始化</p>
-        <p class="login"><a class="button" href="/m2/login">统一登录</a>三个模块共用同一会话，登录后再进入各模块页面。</p>
+        <p class="login"><a class="button" href="/m2/login">统一登录</a></p>
       </header>
 
-      <section class="modules" aria-label="三组业务入口">
+      <section class="modules" aria-label="服务入口">
         <article class="module">
-          <p class="group">G1 / M1</p>
           <h2>自习座位预约</h2>
-          <p>座位搜索、整点预约与取消、动态码签到、站内提醒，以及管理员运营统计。</p>
           <ul class="entries" aria-label="M1 页面入口">
-            <li><a href="/m1/booking">座位预约与我的预约</a></li>
-            <li><a href="/m1/operations">运营管理（管理员）</a></li>
+            <li><a href="/m1/booking">预约座位</a></li>
+            <li><a href="/m1/operations">自习室运营</a></li>
             <li><a href="/m1/repair">自习室设施报修</a></li>
           </ul>
-          <p class="route">接入位置 <code>/m1</code></p>
-          <span class="pending">查座与预约待接入座位主数据</span>
         </article>
         <article class="module">
-          <p class="group">G2 / M2</p>
           <h2>教室借用审批</h2>
-          <p>整教室借用申请与一级审批；同时为三组提供统一登录和固定角色权限。</p>
           <ul class="entries" aria-label="M2 页面入口">
-            <li><a href="/m2/apply">提交与查看教室申请</a></li>
-            <li><a href="/m2/approve">待审批申请（审批员）</a></li>
+            <li><a href="/m2/apply">教室借用申请</a></li>
+            <li><a href="/m2/approve">审批台</a></li>
           </ul>
-          <p class="route">接入位置 <code>/m2</code></p>
-          <span class="ready">登录与一级审批可用</span>
         </article>
         <article class="module">
-          <p class="group">G3 / M3</p>
           <h2>设施报修</h2>
-          <p>房间文字报修、本人工单查询、管理员派单与重新派单、维修人员开始维修与提交完工，以及报修人验收、驳回和星级评价。</p>
           <ul class="entries" aria-label="M3 页面入口">
             <li><a href="/m3/report">提交报修</a></li>
             <li><a href="/m3/my-orders">我的工单</a></li>
-            <li><a href="/m3/dispatch">派单管理（管理员）</a></li>
-            <li><a href="/m3/assigned">我受理的工单（维修人员）</a></li>
+            <li><a href="/m3/dispatch">管理派单</a></li>
+            <li><a href="/m3/assigned">我受理的工单</a></li>
           </ul>
-          <p class="route">接入位置 <code>/m3</code></p>
-          <span class="ready">报修权限已初始化</span>
         </article>
       </section>
-
-      <aside class="shared">
-        <h2>共用基础</h2>
-        <p>三个业务模块共用一个应用和数据库。页面对所有人开放，私有数据与写操作由各模块接口按登录身份和权限判定。本机演示需先执行 <code>python -m app.bootstrap --seed</code>，虚构演示账号见仓库 <code>database/README.md</code>。</p>
-      </aside>
-
-      <footer>
-        <p>开发检查</p>
-        <nav aria-label="基础设施检查">
-          <a href="/health">数据库健康状态</a>
-          <a href="/version">应用版本</a>
-          <a href="/docs">接口文档</a>
-        </nav>
-      </footer>
     </main>
   </body>
 </html>
