@@ -110,4 +110,3 @@ def test_m3_r01_unknown_disabled_or_other_room_seats_are_rejected_without_insert
         assert response.status_code == 422
         assert response.json()["error"] == "unknown_seat"
         assert _order_count(report_database) == before
-
