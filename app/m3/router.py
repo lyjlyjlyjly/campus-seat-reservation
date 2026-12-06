@@ -54,6 +54,16 @@ def rooms(request: Request, reporter_id: int = Depends(authenticated_reporter)) 
     return {"items": service.list_rooms(request.app.state.settings.database_path, reporter_id)}
 
 
+@router.get("/rooms/{room_id}/seats")
+def room_seats(
+    room_id: int, request: Request,
+    reporter_id: int = Depends(authenticated_reporter),
+) -> dict:
+    return {"items": service.list_reportable_seats(
+        request.app.state.settings.database_path, reporter_id, room_id,
+    )}
+
+
 @router.post("/work-orders", status_code=201)
 def create_work_order(
     payload: ReportCreate, request: Request, reporter_id: int = Depends(authenticated_reporter),

@@ -17,6 +17,7 @@ def create_repair_order(
     *,
     reporter_id: int,
     room_id: int,
+    seat_id: int | None = None,
     fault_type: str,
     description: str,
 ) -> int:
@@ -28,7 +29,7 @@ def create_repair_order(
     """
     with connect_database(database_path) as connection:
         return insert_repair_order(
-            connection, reporter_id=reporter_id, room_id=room_id,
+            connection, reporter_id=reporter_id, room_id=room_id, seat_id=seat_id,
             fault_type=fault_type, description=description,
         )
 
@@ -38,12 +39,15 @@ def insert_repair_order(
     *,
     reporter_id: int,
     room_id: int,
+    seat_id: int | None = None,
     fault_type: str,
     description: str,
 ) -> int:
     """在调用方连接中写入；不提交/关闭，事务与权限由调用方管理。"""
     _positive_id(reporter_id, "reporter_id")
     _positive_id(room_id, "room_id")
+    if seat_id is not None:
+        _positive_id(seat_id, "seat_id")
     if not isinstance(fault_type, str):
         raise ValueError("fault_type 必须为字符串")
     if not isinstance(description, str):
@@ -51,10 +55,10 @@ def insert_repair_order(
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     cursor = connection.execute(
         """INSERT INTO repair_order (
-            reporter_id, room_id, fault_type, description, status,
+            reporter_id, room_id, seat_id, fault_type, description, status,
             created_at, updated_at
-        ) VALUES (?, ?, ?, ?, 'REPORTED', ?, ?)""",
-        (reporter_id, room_id, fault_type.strip(), description.strip(), timestamp, timestamp),
+        ) VALUES (?, ?, ?, ?, ?, 'REPORTED', ?, ?)""",
+        (reporter_id, room_id, seat_id, fault_type.strip(), description.strip(), timestamp, timestamp),
     )
     return cursor.lastrowid
 
@@ -64,7 +68,7 @@ def get_repair_order(database_path: Path, order_id: int) -> dict[str, object] | 
     _positive_id(order_id, "order_id")
     with connect_database(database_path, read_only=True) as connection:
         row = connection.execute(
-            """SELECT id, reporter_id, room_id, fault_type, description, status,
+            """SELECT id, reporter_id, room_id, seat_id, fault_type, description, status,
                       assigned_to, assigned_by, assigned_at, started_at,
                       completed_at, accepted_at, rating, created_at, updated_at
                FROM repair_order WHERE id = ?""",
@@ -76,9 +80,12 @@ def get_repair_order(database_path: Path, order_id: int) -> dict[str, object] | 
 def list_owned_orders(connection: sqlite3.Connection, user_id: int) -> list[dict]:
     """服务层先授权；SQL 仅查本人，响应不带正文或共享用户资料。"""
     rows = connection.execute(
-        """SELECT o.id, o.room_id, r.name AS room_name, o.fault_type, o.status,
+        """SELECT o.id, o.room_id, r.name AS room_name, o.seat_id,
+                  s.label AS seat_label, s.location AS seat_location,
+                  o.fault_type, o.status,
                   o.created_at
            FROM repair_order AS o JOIN room AS r ON r.id = o.room_id
+           LEFT JOIN seat AS s ON s.id = o.seat_id
            WHERE o.reporter_id = ? ORDER BY o.created_at DESC, o.id DESC""",
         (user_id,),
     )
@@ -92,10 +99,12 @@ def find_visible_order(
     """按已核实权限限定 SQL 对象范围；不存在/不可见均返回 None。"""
     row = connection.execute(
         """SELECT o.id, o.reporter_id, o.room_id, r.name AS room_name,
+                  o.seat_id, s.label AS seat_label, s.location AS seat_location,
                   o.fault_type, o.description, o.status, o.assigned_to, o.assigned_by,
                   o.assigned_at, o.started_at, o.completed_at, o.accepted_at, o.rating,
                   o.created_at, o.updated_at
            FROM repair_order AS o JOIN room AS r ON r.id = o.room_id
+           LEFT JOIN seat AS s ON s.id = o.seat_id
            WHERE o.id = ? AND (
                ? OR (? AND o.reporter_id = ?) OR (? AND o.assigned_to = ?)
            )""",
@@ -106,9 +115,12 @@ def find_visible_order(
 
 def list_dispatch_orders(connection: sqlite3.Connection, status: str) -> list[dict]:
     rows = connection.execute(
-        """SELECT o.id, o.room_id, r.name AS room_name, o.fault_type, o.status,
+        """SELECT o.id, o.room_id, r.name AS room_name, o.seat_id,
+                  s.label AS seat_label, s.location AS seat_location,
+                  o.fault_type, o.status,
                   o.created_at, o.assigned_to, o.assigned_at
            FROM repair_order AS o JOIN room AS r ON r.id = o.room_id
+           LEFT JOIN seat AS s ON s.id = o.seat_id
            WHERE o.status = ? ORDER BY o.created_at DESC, o.id DESC""", (status,),
     )
     return [dict(row) | {"detail_url": f"/m3/orders/{row['id']}"} for row in rows]
@@ -116,9 +128,12 @@ def list_dispatch_orders(connection: sqlite3.Connection, status: str) -> list[di
 
 def list_assigned_orders(connection: sqlite3.Connection, user_id: int, status: str | None) -> list[dict]:
     """固定 SQL 本人范围；状态过滤不改变受理人条件。"""
-    sql = """SELECT o.id, o.room_id, r.name AS room_name, o.fault_type, o.status,
+    sql = """SELECT o.id, o.room_id, r.name AS room_name, o.seat_id,
+                    s.label AS seat_label, s.location AS seat_location,
+                    o.fault_type, o.status,
                     o.created_at, o.assigned_at, o.started_at, o.completed_at, o.updated_at
              FROM repair_order AS o JOIN room AS r ON r.id = o.room_id
+             LEFT JOIN seat AS s ON s.id = o.seat_id
              WHERE o.assigned_to = ?"""
     parameters = (user_id,)
     if status is not None:

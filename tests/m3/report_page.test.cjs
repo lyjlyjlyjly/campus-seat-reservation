@@ -13,7 +13,7 @@ class Element {
   replaceChildren() { this.children = []; this.value = ''; }
 }
 function fixture(fetcher, loginAvailable = false) {
-  const ids = ['report-form','report-fields','room-id','fault-type','description','description-count','submit-report','reload-rooms','report-login','report-message','created-order-link'];
+  const ids = ['report-form','report-fields','room-id','seat-id','fault-type','description','description-count','submit-report','reload-rooms','report-login','report-message','created-order-link'];
   const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
   elements['report-form'].dataset.loginAvailable = String(loginAvailable);
   elements['report-form'].reportValidity = () => !elements.description.validation;
@@ -38,7 +38,7 @@ test('loads real API shape, shows inactive label, disables pending submit, rende
   const f = fixture(async (url, options) => {
     if (url === '/m3/rooms') return rooms();
     posts++;
-    assert.deepEqual(JSON.parse(options.body), {room_id:20, fault_type:'OTHER', description:'💡'.repeat(1000)});
+    assert.deepEqual(JSON.parse(options.body), {room_id:20, seat_id:null, fault_type:'OTHER', description:'💡'.repeat(1000)});
     return new Promise(resolve => {resolvePost = resolve;});
   });
   await f.page.ready;
@@ -48,12 +48,34 @@ test('loads real API shape, shows inactive label, disables pending submit, rende
   assert.equal(f.elements['submit-report'].disabled, true);
   await f.submit();
   assert.equal(posts, 1);
-  resolvePost(response(201, {id:41, status:'REPORTED', created_at:'2026-11-18T09:00:00Z'}));
+  resolvePost(response(201, {id:41, status:'REPORTED', created_at:'2026-11-18T09:00:00Z', seat_id:null}));
   await pending;
   assert.match(f.elements['report-message'].textContent, /#41.*REPORTED/);
   assert.equal(f.elements['created-order-link'].href, '/m3/orders/41');
   assert.equal(f.elements['created-order-link'].hidden, false);
   assert.equal(f.elements.description.value, '💡'.repeat(1000));
+});
+
+test('loads seats for the selected room and submits the seat id without rendering labels as HTML', async () => {
+  const calls = [];
+  const f = fixture(async (url, options) => {
+    calls.push([url, options]);
+    if (url === '/m3/rooms') return rooms();
+    if (url === '/m3/rooms/20/seats') return response(200, {items:[
+      {id:101, label:'A-01', location:'<img src=x onerror=alert(1)>', has_power:true},
+    ]});
+    assert.deepEqual(JSON.parse(options.body), {room_id:20, seat_id:101, fault_type:'OTHER', description:'座位插座损坏'});
+    return response(201, {id:42, status:'REPORTED', created_at:'2026-11-18T09:00:00Z', seat_id:101, seat_label:'A-01'});
+  });
+  await f.page.ready;
+  f.elements['room-id'].value = '20';
+  await f.elements['room-id'].listeners.change();
+  assert.equal(f.elements['seat-id'].children[1].textContent, 'A-01（<img src=x onerror=alert(1)> · 有电源）');
+  f.elements['seat-id'].value = '101';
+  f.fill('座位插座损坏');
+  await f.submit();
+  assert.equal(calls[1][0], '/m3/rooms/20/seats');
+  assert.match(f.elements['report-message'].textContent, /座位 A-01/);
 });
 
 test('422 and busy 503 keep input and permit manual correction/retry only', async () => {

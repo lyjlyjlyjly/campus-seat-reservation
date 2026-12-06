@@ -67,7 +67,7 @@ def test_m3_page_and_assets_are_public_without_broken_login_link(report_client, 
     )
     response = report_client.get("/m3/report")
     assert response.status_code == 200
-    assert "当前仅支持房间报修" in response.text
+    assert "也可以补充具体座位位置" in response.text
     assert 'data-login-available="false"' in response.text
     assert 'id="report-login" href="/m2/login" hidden' in response.text
     assert "maxlength=" not in response.text  # 原生 maxlength 按 UTF-16 计数，不适用于本契约。

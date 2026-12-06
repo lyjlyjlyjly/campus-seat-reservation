@@ -33,7 +33,8 @@
       const list=element("ul"); list.className="order-list";
       for(const item of items) {
         const row=element("li");
-        row.append(element("h2",`#${item.id} · ${item.room_name}`));
+        const seat=item.seat_label ? ` · 座位 ${item.seat_label}${item.seat_location ? `（${item.seat_location}）` : ""}` : "";
+        row.append(element("h2",`#${item.id} · ${item.room_name}${seat}`));
         row.append(element("p",`${label(categories,item.fault_type)} · ${label(states,item.status)}`));
         for(const [field,name] of [["created_at","创建"],["assigned_at","派单"],["started_at","开始"],["completed_at","完工"],["updated_at","更新"]])
           row.append(element("p",`${name}：${beijingTime(item[field])}`));

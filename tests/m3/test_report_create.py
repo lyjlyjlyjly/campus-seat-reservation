@@ -29,7 +29,8 @@ def test_m3_r01_post_commits_server_identity_state_time_and_normalized_text(repo
     after = datetime.now(timezone.utc).replace(microsecond=0)
     assert response.status_code == 201
     result = response.json()
-    assert set(result) == {"id", "status", "created_at"}
+    assert set(result) == {"id", "status", "created_at", "seat_id", "seat_label", "seat_location"}
+    assert result["seat_id"] is None and result["seat_label"] is None and result["seat_location"] is None
     assert result["status"] == "REPORTED"
     assert before <= datetime.fromisoformat(result["created_at"].replace("Z", "+00:00")) <= after
     saved = get_repair_order(report_database, result["id"])
@@ -109,7 +110,7 @@ def test_m3_r01_invalid_request_does_not_insert(report_client, report_database, 
     assert count(report_database) == 0
 
 
-@pytest.mark.parametrize("field", ["reporter_id", "status", "assigned_to", "assigned_by", "created_at", "updated_at", "seat_id"])
+@pytest.mark.parametrize("field", ["reporter_id", "status", "assigned_to", "assigned_by", "created_at", "updated_at"])
 def test_m3_r01_forbids_identity_state_time_and_unsupported_extra_fields(report_client, report_database, field):
     data = payload()
     data[field] = 2

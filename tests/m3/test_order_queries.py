@@ -82,7 +82,7 @@ def test_m3_r01_each_user_gets_only_own_orders_in_stable_order(query_client, que
         assert set(data) == {"items", "total"}
         assert data["total"] == len(names)
         assert [row["id"] for row in data["items"]] == [query_data[name] for name in names]
-        assert all(set(row) == {"id", "room_id", "room_name", "fault_type", "status", "created_at"} for row in data["items"])
+        assert all(set(row) == {"id", "room_id", "room_name", "seat_id", "seat_label", "seat_location", "fault_type", "status", "created_at"} for row in data["items"])
 
 
 def test_m3_r01_query_identity_cannot_be_selected_by_client(query_client):
@@ -218,7 +218,7 @@ def test_m3_r01_detail_response_whitelist_and_leading_zero(query_client, query_d
     response = query_client.get(f"/m3/work-orders/000{query_data['old']}")
     assert response.status_code == 200
     data = response.json()
-    assert set(data) == {"id", "reporter_id", "room_id", "room_name", "fault_type", "description", "status", "assigned_to", "assigned_by", "assigned_at", "started_at", "completed_at", "accepted_at", "rating", "created_at", "updated_at", "can_accept", "can_reject"}
+    assert set(data) == {"id", "reporter_id", "room_id", "room_name", "seat_id", "seat_label", "seat_location", "fault_type", "description", "status", "assigned_to", "assigned_by", "assigned_at", "started_at", "completed_at", "accepted_at", "rating", "created_at", "updated_at", "can_accept", "can_reject"}
     assert data["description"] == "<script>alert(1)</script>\n第二行  保留"
     assert data["room_name"] == "<img src=x onerror=alert(1)>"
     assert data["assigned_at"] is None and data["started_at"] is None

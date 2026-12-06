@@ -34,9 +34,11 @@ def dispatch_data(database, insert_order):
                             (6,['repairer']), (7,['teacher']), (9,['repairer','teacher']), (10,['admin'])]:
             for role in roles:
                 connection.execute("INSERT OR IGNORE INTO user_role SELECT ?,id FROM role WHERE code=?", (user,role))
+        connection.execute("INSERT INTO seat (id,room_id,label,location,has_power) VALUES (101,10,'A-01','北侧第一排',1)")
         ids = {}
         for name, reporter, when in [('older',1,'2026-11-17T01:00:00Z'),('first',1,'2026-11-18T01:00:00Z'),('same',2,'2026-11-18T01:00:00Z')]:
-            ids[name] = insert_order(connection, reporter_id=reporter, created_at=when, updated_at=when)
+            ids[name] = insert_order(connection, reporter_id=reporter, created_at=when, updated_at=when,
+                                     seat_id=101 if name == 'first' else None)
         ids['assigned'] = insert_order(connection, status='ASSIGNED', assigned_to=4, assigned_by=3, assigned_at='2026-11-18T02:00:00Z')
         ids['repair'] = insert_order(connection, status='IN_REPAIR', assigned_to=4, assigned_by=3, assigned_at='2026-11-18T02:00:00Z', started_at='2026-11-18T03:00:00Z')
     return ids
@@ -79,7 +81,9 @@ def test_m3_r02_queue_default_filter_static_route_and_sort(dispatch_client, disp
     rows = response.json()['items']
     assert response.json()['total'] == 3
     assert [row['id'] for row in rows] == [dispatch_data[key] for key in ['same','first','older']]
-    assert set(rows[0]) == {'id','room_id','room_name','fault_type','status','created_at','assigned_to','assigned_at','detail_url'}
+    assert set(rows[0]) == {'id','room_id','room_name','seat_id','seat_label','seat_location','fault_type','status','created_at','assigned_to','assigned_at','detail_url'}
+    seat_row = next(row for row in rows if row['id'] == dispatch_data['first'])
+    assert (seat_row['seat_id'], seat_row['seat_label'], seat_row['seat_location']) == (101, 'A-01', '北侧第一排')
     assert rows[0]['detail_url'] == f"/m3/orders/{rows[0]['id']}"
     for state, name in [('ASSIGNED','assigned'),('IN_REPAIR','repair')]:
         data = dispatch_client.get('/m3/work-orders/dispatch', params={'status':state}).json()
@@ -113,7 +117,7 @@ def test_m3_r02_success_commits_exact_fields_without_extra_operator_permissions(
     end = datetime.now(timezone.utc).replace(microsecond=0)
     assert response.status_code == 200
     after = get_repair_order(database, order_id)  # 独立连接，读取已提交结果。
-    assert set(response.json()) == set(after) | {'room_name'}
+    assert set(response.json()) == set(after) | {'room_name', 'seat_label', 'seat_location'}
     assert all(response.json()[key] == value for key, value in after.items())
     assert after['status'] == 'ASSIGNED' and after['assigned_to'] == 4 and after['assigned_by'] == 3
     assert after['assigned_at'] == after['updated_at'] and after['started_at'] is None
@@ -204,7 +208,7 @@ def test_m3_r03_reassignment_commits_only_current_assignment_fields(dispatch_cli
     end = datetime.now(timezone.utc).replace(microsecond=0)
     assert response.status_code == 200
     after = get_repair_order(database, order_id)
-    assert set(response.json()) == set(after) | {'room_name'}
+    assert set(response.json()) == set(after) | {'room_name', 'seat_label', 'seat_location'}
     assert all(response.json()[key] == value for key, value in after.items())
     assert after['status'] == 'ASSIGNED' and after['assigned_to'] == 5 and after['assigned_by'] == 3
     assert after['assigned_at'] == after['updated_at']

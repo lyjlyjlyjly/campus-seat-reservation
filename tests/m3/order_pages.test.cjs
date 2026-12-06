@@ -20,11 +20,25 @@ function fixture(fetcher, {mode = 'list', login = false} = {}) {
 }
 const response = (status, body) => ({status, ok: status >= 200 && status < 300, json: async () => body});
 const order = () => ({
-  id: 41, room_id: 10, room_name: '<img src=x onerror=alert(1)>', fault_type: 'WATER', status: 'REPORTED',
+  id: 41, room_id: 10, room_name: '<img src=x onerror=alert(1)>', seat_id: null, seat_label: null, seat_location: null, fault_type: 'WATER', status: 'REPORTED',
   created_at: '2026-11-18T20:30:00Z', updated_at: '2026-11-18T20:30:00Z', reporter_id: 1,
   description: '<script>alert(1)</script>\n中文  💡', assigned_to: null, assigned_by: null,
   assigned_at: null, started_at: null, completed_at: null, accepted_at: null, rating: null,
   can_accept: false, can_reject: false,
+});
+
+test('seat label and location appear in own lists and details as literal text', async () => {
+  const seatOrder = {...order(), seat_id:101, seat_label:'<b>A-01</b>', seat_location:'北侧第一排'};
+  const listPage = fixture(async () => response(200, {items:[seatOrder], total:1}));
+  await listPage.page.ready;
+  const row = listPage.elements['orders-content'].children[0].children[0];
+  assert.equal(row.children[1].textContent, '座位 <b>A-01</b>（北侧第一排）');
+
+  const detailPage = fixture(async () => response(200, seatOrder), {mode:'detail'});
+  await detailPage.page.ready;
+  const nodes = detailPage.elements['orders-content'].children[0].children;
+  const fields = Object.fromEntries(nodes.filter((_, i) => i % 2 === 0).map((node, i) => [node.textContent, nodes[i * 2 + 1]]));
+  assert.equal(fields['座位'].textContent, '座位 <b>A-01</b>（北侧第一排）');
 });
 const pending = () => ({
   ...order(), status: 'PENDING_ACCEPTANCE', assigned_to: 2, assigned_by: 3,
