@@ -18,6 +18,41 @@ class Spaces(Protocol):
         self, db: Connection, seat_id: int, start: datetime, end: datetime
     ) -> bool: ...
 
+    def room_accessible(
+        self, db: Connection, room_id: int, department_code: str | None
+    ) -> bool: ...
+
+    def seat_accessible(
+        self, db: Connection, seat_id: int, department_code: str | None
+    ) -> bool: ...
+
+
+def room_accessible(
+    db: Connection, spaces: Spaces, room_id: int, department_code: str | None,
+) -> bool:
+    """通过 D adapter 检查房间范围；旧版测试 adapter 仅可用于无院系范围。"""
+    checker = getattr(spaces, "room_accessible", None)
+    if callable(checker):
+        return bool(checker(db, room_id, department_code))
+    return department_code is None
+
+
+def seat_accessible(
+    db: Connection, spaces: Spaces, seat_id: int, department_code: str | None,
+) -> bool:
+    """通过 D adapter 检查座位范围；有院系身份时缺少检查器则拒绝。"""
+    checker = getattr(spaces, "seat_accessible", None)
+    if callable(checker):
+        return bool(checker(db, seat_id, department_code))
+    return department_code is None
+
+
+def require_room_accessible(
+    db: Connection, spaces: Spaces, room_id: int, department_code: str | None,
+) -> None:
+    if not room_accessible(db, spaces, room_id, department_code):
+        raise ReservationError(404, "房间不存在或已停用")
+
 
 def interval(start: datetime, end: datetime) -> tuple[datetime, datetime]:
     if start.utcoffset() is None or end.utcoffset() is None:
@@ -50,7 +85,9 @@ def occupied(db: Connection, seat_id: int, start: datetime, end: datetime) -> bo
 
 
 def search(db: Connection, spaces: Spaces, room_id: int,
-           start: datetime, end: datetime) -> list[int]:
+           start: datetime, end: datetime,
+           department_code: str | None = None) -> list[int]:
+    require_room_accessible(db, spaces, room_id, department_code)
     start, end = interval(start, end)
     db.execute("BEGIN")
     if (
@@ -61,16 +98,21 @@ def search(db: Connection, spaces: Spaces, room_id: int,
         return []
     return [
         seat_id for seat_id in spaces.seat_ids(db, room_id)
+        if seat_accessible(db, spaces, seat_id, department_code)
         if spaces.available(db, seat_id, start, end)
         and not occupied(db, seat_id, start, end)
     ]
 
 
 def book(db: Connection, spaces: Spaces, user_id: int, seat_id: int,
-         start: datetime, end: datetime) -> dict:
+         start: datetime, end: datetime,
+         department_code: str | None = None) -> dict:
     db.execute("BEGIN IMMEDIATE")
     start, end = interval(start, end)
-    if not spaces.available(db, seat_id, start, end):
+    if (
+        not seat_accessible(db, spaces, seat_id, department_code)
+        or not spaces.available(db, seat_id, start, end)
+    ):
         raise ReservationError(409, "座位不可预约或时段超出开放时间")
     if any(seat_id in spaces.seat_ids(db, room_id) for room_id in maintenance.active_rooms(db)):
         raise ReservationError(409, "座位所在教室正在维修")
