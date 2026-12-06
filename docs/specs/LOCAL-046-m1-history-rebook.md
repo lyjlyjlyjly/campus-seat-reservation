@@ -36,5 +36,6 @@
 - `python -m pytest tests/m1/test_rebooking.py -q`：3 passed。覆盖成功复用来源 seat、原记录不变、越权/活动预约拒绝、额外 `seat_id` 字段拒绝及目标冲突不留新记录。
 - `python -m pytest tests/m1 -q`：44 passed、5 subtests passed。出现两条现有 FastAPI/OpenTelemetry 与 Starlette/httpx 弃用警告，未屏蔽。
 - `node --test tests/m1/booking_page.test.cjs`：1 passed。使用轻量 DOM/fetch 替身运行真实预约脚本，确认再约仅提交新时段、刷新历史；不代表真实浏览器或真实登录验收。
-- `scripts/ci.py`、Notes 检查及 GitHub CI：待执行 / 待 PR。
+- `python scripts/ci.py`：通过 Git 单模块与 Conventional Commits 门禁、Notes 检查、Python 编译；全仓行为测试 716 passed，耗时 155.35 秒。保留两条上述依赖弃用警告。
+- GitHub CI 与人工评审：待 PR 创建；真实浏览器及登录验收仍待人工执行。
 - 依赖未下载；本轮无需安装，因此未访问任何国内或 PyPI 镜像。
