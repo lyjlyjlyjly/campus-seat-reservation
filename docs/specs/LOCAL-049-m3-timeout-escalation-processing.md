@@ -61,7 +61,7 @@
 
 - `python -m pytest tests/m3/test_escalation.py -q`：7 passed，2 条现有 FastAPI/Starlette 依赖弃用警告。
 - `node --test tests/m3/*.test.cjs`：49 passed。
-- `git diff --cached --check`：通过。
+- `git diff --cached --check`：提交前通过。
+- `python scripts/ci.py`：通过责任组/Conventional Commits、Notes、Python 编译和全仓行为测试；725 passed，171.82 秒，保留 2 条现有依赖弃用警告。
 - `systemd-analyze verify`、Linux service 启动及真实浏览器/账号验收：未运行；当前为 Windows 环境，没有目标 Linux 主机、部署账号或真实登录环境。
-- 仓库全量 `python scripts/ci.py` 与远端 PR CI：待本批提交后执行/确认。
-- 人工审阅：待审阅；V11 独立跨组 schema review 尚无 GitHub review 记录。
+- GitHub PR CI 与人工审阅：待 PR 创建后确认；V11 独立跨组 schema review 尚无 GitHub review 记录。
