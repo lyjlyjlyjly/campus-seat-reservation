@@ -58,7 +58,7 @@ def v1_database(tmp_path):
 
 @pytest.fixture
 def database(v1_database, migrations_dir):
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 10
+    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 11
     return v1_database
 
 

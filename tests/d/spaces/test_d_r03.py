@@ -5,12 +5,20 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from app.bootstrap import MIGRATIONS_DIR, SEED_PATH, initialize_database
+from app.bootstrap import (
+    MIGRATIONS_DIR,
+    SEED_PATH,
+    find_migrations,
+    initialize_database,
+)
 from app.common.config import Settings
 from app.common.db import connect_database
 from app.d.spaces.adapter import SpacesAdapter
 from app.d.spaces.router import router
 from app.main import create_app
+
+
+LATEST_SCHEMA_VERSION = len(find_migrations(MIGRATIONS_DIR))
 
 
 @pytest.fixture
@@ -296,9 +304,9 @@ def test_d_r03_v9_preserves_v8_users_and_reservations_and_adds_optional_scope(
             "VALUES (83, 81, 9001, '2026-12-07T01:00:00Z', '2026-12-07T02:00:00Z')"
         )
 
-    assert initialize_database(database) == 10
+    assert initialize_database(database) == LATEST_SCHEMA_VERSION
     with connect_database(database) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 10
+        assert db.execute("PRAGMA user_version").fetchone()[0] == LATEST_SCHEMA_VERSION
         user = db.execute(
             "SELECT username, department_code FROM app_user WHERE id = 81"
         ).fetchone()
@@ -317,10 +325,16 @@ def test_d_r03_v9_preserves_v8_users_and_reservations_and_adds_optional_scope(
 
 
 def test_d_r03_schema_and_seed_are_idempotent(seeded_settings):
-    assert initialize_database(seeded_settings.database_path, seed_path=SEED_PATH) == 10
-    assert initialize_database(seeded_settings.database_path, seed_path=SEED_PATH) == 10
+    assert (
+        initialize_database(seeded_settings.database_path, seed_path=SEED_PATH)
+        == LATEST_SCHEMA_VERSION
+    )
+    assert (
+        initialize_database(seeded_settings.database_path, seed_path=SEED_PATH)
+        == LATEST_SCHEMA_VERSION
+    )
     with connect_database(seeded_settings.database_path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 10
+        assert db.execute("PRAGMA user_version").fetchone()[0] == LATEST_SCHEMA_VERSION
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         assert db.execute("SELECT COUNT(*) FROM building").fetchone()[0] == 2
         assert db.execute("SELECT COUNT(*) FROM department").fetchone()[0] == 3
