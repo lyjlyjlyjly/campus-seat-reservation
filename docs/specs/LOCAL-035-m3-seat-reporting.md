@@ -44,8 +44,11 @@
 - Given V7 数据库已有工单，When 应用 V8，Then 既有工单、主键和状态完整保留，`seat_id` 均为 NULL，`foreign_key_check` 无错误；重复初始化不再改写数据。
 - Given 未登录、禁用用户或缺少 `repair:report` 权限，When 查询座位或创建报修，Then 返回既有 401/403 且不泄露座位数据或新建工单。
 
-## 验证计划与限制
+## 验收结果与限制
 
-- 自动测试覆盖完整 V7→V8 旧库升级、API 授权与座位校验、M3 查询/派单/受理结果和页面脚本；另运行 `scripts/ci.py` 和 JavaScript 语法检查，记录真实结果。
-- PR 需要其他责任组成员评审新增 repair_order 外键及 D adapter 消费契约。真实账号和浏览器验收依赖演示环境。
+- `python -m pytest tests/m3 -q`：466 passed。
+- M3 页面 Node 测试：47 passed；D-R03 行为测试：5 passed。
+- `python scripts/ci.py`：所有检查通过，完整 Python 行为测试 685 passed；另有 1 条 Starlette/httpx 弃用警告。
+- `git diff --check`：通过。
+- PR 需要其他责任组成员评审新增 `repair_order` 外键及 D adapter 消费契约。真实账号和浏览器验收依赖演示环境。
 - 本组件不为既有工单臆造座位归属；历史行保留为房间级。
