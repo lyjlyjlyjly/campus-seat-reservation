@@ -35,7 +35,8 @@ def list_seats(
     require_room_accessible(db, catalog, room_id, department_code)
     start, end = interval(start, end)
     db.execute("BEGIN")
-    in_repair = bool(maintenance.active_rooms(db, room_id))
+    room_in_repair = bool(maintenance.active_rooms(db, room_id))
+    held_seats = maintenance.active_seat_ids(db, room_id)
     is_blocked = bool(room_blocks.active_rooms(db, start, end, room_id))
     is_closed = bool(opening_hours.closed_rooms(db, start, end, room_id))
     result = []
@@ -44,7 +45,7 @@ def list_seats(
             continue
         if power_only and not seat.has_power:
             continue
-        if in_repair:
+        if room_in_repair or seat.id in held_seats:
             status = "MAINTENANCE"
         elif is_blocked or is_closed or not catalog.available(db, seat.id, start, end):
             status = "UNAVAILABLE"

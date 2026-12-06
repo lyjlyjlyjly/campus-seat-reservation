@@ -111,7 +111,8 @@ form.addEventListener("submit", async event => {
       showResult(payload.length ? payload.map(entry => {
         const release = entry.released_at
           ? `恢复 ${format.format(new Date(entry.released_at))}` : "仍在维修";
-        return `${entry.source_module} 工单 ${entry.source_id} · 下架 ${format.format(new Date(entry.held_at))} · ${release}`;
+        const location = entry.seat_id === null ? "整室" : `座位 ${entry.seat_id}`;
+        return `${entry.source_module} 工单 ${entry.source_id} · ${location} · 下架 ${format.format(new Date(entry.held_at))} · ${release}`;
       }) : ["当前教室没有维修下架记录。"]);
     } else if (action === "opening-hours") {
       const labels = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];

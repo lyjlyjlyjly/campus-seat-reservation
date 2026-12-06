@@ -7,6 +7,8 @@ HTTP 路由已挂载，依赖缺失时返回 503。G2 认证沿用服务端会�
 | GET /m1/booking | 自习座位预约页面 |
 | GET /m1/operations | 教室码、运营统计和维修记录页面 |
 | GET /m1/operations/rooms/{room_id}/maintenance-history | 管理员查询该房间工单来源和下架、恢复时间 |
+| POST /m1/internal/maintenance-holds | 使用 `order_id`、`room_id`、可选 `seat_id` 幂等创建 M3 维修占用；首建 201、重试 200 |
+| DELETE /m1/internal/maintenance-holds/{order_id} | 幂等释放该工单占用并保留追溯记录 |
 | GET /m1/operations/rooms/{room_id}/code | 现有 admin 角色可读取指定启用教室的今日码 |
 | GET /m1/operations/rooms/{room_id}/statistics?day=YYYY-MM-DD | 现有 admin 角色可查询指定教室北京时间当日预约、签到、违约、取消数量 |
 | GET /m1/operations/rooms/{room_id}/opening-hours | 管理员读取教室每周预约开放时段 |
@@ -45,3 +47,5 @@ HTTP 路由已挂载，依赖缺失时返回 503。G2 认证沿用服务端会�
 签到使用共享会话提供的用户身份和服务器时间。部署须通过 `CAMPUS_M1_CHECK_IN_SECRET` 提供至少 32 字节的随机密钥。密钥缺失或过短返回 503。
 
 开放时段以北京时间整点表示，关闭时间允许填写 24。开放和关闭值相同表示全天关闭。搜索与创建共同校验每个涉及日，已有预约仍可查询和取消。
+
+M3 维修占用由 M1 独立接收并写入 V14 `m1_maintenance_hold`。`seat_id` 为空表示整间教室，非空仅表示对应座位。内部接口必须携带 `Authorization: Bearer ...`；服务端读取至少 32 字节的 `CAMPUS_M1_MAINTENANCE_TOKEN`，且该值必须与 M2 整室占用使用的 `CAMPUS_M1_INTERNAL_TOKEN` 不同。专用令牌缺失、过短或与 M2 令牌相同返回 503；认证失败返回 401。相同 `order_id` 的相同位置重试返回原记录，换位置返回 409；释放是幂等的，未知工单返回 404。维修记录包含 `seat_id`、M3 来源工单号和首次下架/恢复时间。活动占用会在搜索、预约与签到路径拦截对应座位；既有预约保留，不被自动取消。

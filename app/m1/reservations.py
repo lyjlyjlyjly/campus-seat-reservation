@@ -96,10 +96,12 @@ def search(db: Connection, spaces: Spaces, room_id: int,
         or room_blocks.active_rooms(db, start, end, room_id)
     ):
         return []
+    held_seats = maintenance.active_seat_ids(db, room_id)
     return [
         seat_id for seat_id in spaces.seat_ids(db, room_id)
         if seat_accessible(db, spaces, seat_id, department_code)
         if spaces.available(db, seat_id, start, end)
+        and seat_id not in held_seats
         and not occupied(db, seat_id, start, end)
     ]
 
@@ -116,6 +118,8 @@ def _create_booking(
         raise ReservationError(409, "座位不可预约或时段超出开放时间")
     if any(seat_id in spaces.seat_ids(db, room_id) for room_id in maintenance.active_rooms(db)):
         raise ReservationError(409, "座位所在教室正在维修")
+    if maintenance.seat_is_held(db, seat_id):
+        raise ReservationError(409, "座位正在维修")
     if any(seat_id in spaces.seat_ids(db, room_id) for room_id in room_blocks.active_rooms(db, start, end)):
         raise ReservationError(409, "座位所在教室已被整借占用")
     if not opening_hours.seat_allowed(db, spaces, seat_id, start, end):

@@ -78,3 +78,97 @@ def test_m1_r10_maintenance_blocks_booking_and_retries_preserve_source(client, b
     history = client.get(history_url).json()
     assert {entry["source_id"] for entry in history} == {100, 101}
     assert all(entry["source_module"] == "M3" and entry["released_at"] for entry in history)
+
+
+def test_m1_r10_seat_maintenance_internal_api_is_scoped_and_idempotent(
+    client, booking_database, monkeypatch, m1_permission_user,
+):
+    m2_token = "m2-room-block-token-at-least-32-bytes"
+    m3_token = "m3-seat-maintenance-token-at-least-32-bytes"
+    monkeypatch.setenv("CAMPUS_M1_INTERNAL_TOKEN", m2_token)
+    monkeypatch.delenv("CAMPUS_M1_MAINTENANCE_TOKEN", raising=False)
+    payload = {"order_id": 8001, "room_id": 11, "seat_id": 31}
+    endpoint = "/m1/internal/maintenance-holds"
+
+    assert client.post(endpoint, json=payload).status_code == 503
+    monkeypatch.setenv("CAMPUS_M1_MAINTENANCE_TOKEN", m2_token)
+    assert client.post(endpoint, json=payload, headers={
+        "Authorization": f"Bearer {m2_token}",
+    }).status_code == 503
+
+    monkeypatch.setenv("CAMPUS_M1_MAINTENANCE_TOKEN", m3_token)
+    assert client.post(endpoint, json=payload).status_code == 401
+    assert client.post(endpoint, json=payload, headers={
+        "Authorization": f"Bearer {m2_token}",
+    }).status_code == 401
+    auth = {"Authorization": f"Bearer {m3_token}"}
+
+    with connect_database(booking_database) as db:
+        db.executemany(
+            "INSERT INTO room (id, name, capacity) VALUES (?, ?, 20)",
+            [(11, "维修教室"), (12, "其他教室")],
+        )
+        db.executemany(
+            """INSERT INTO seat (id, room_id, label, location, has_power)
+               VALUES (?, ?, ?, '窗边', 1)""",
+            [(31, 11, "A-31"), (32, 11, "A-32"), (41, 12, "B-41")],
+        )
+    client.app.state.m1_spaces = MaintenanceCatalog()
+    client.app.dependency_overrides[current_user_id] = lambda: 1
+    permissions = m1_permission_user
+    start = (datetime.now(timezone.utc) + timedelta(days=3)).replace(
+        minute=0, second=0, microsecond=0,
+    )
+    interval = {"start_at": start.isoformat(), "end_at": (start + timedelta(hours=1)).isoformat()}
+
+    wrong_room = client.post(endpoint, json={**payload, "seat_id": 41}, headers=auth)
+    assert wrong_room.status_code == 404
+
+    created = client.post(endpoint, json=payload, headers=auth)
+    assert created.status_code == 201
+    record = created.json()
+    assert record == {
+        "room_id": 11, "seat_id": 31, "source_module": "M3", "source_id": 8001,
+        "held_at": record["held_at"], "released_at": None,
+    }
+    assert client.post(endpoint, json=payload, headers=auth).status_code == 200
+    assert client.post(endpoint, json={**payload, "seat_id": 32}, headers=auth).status_code == 409
+
+    available = client.get("/m1/rooms/11/available-seats", params=interval)
+    assert available.status_code == 200 and available.json() == [32]
+    statuses = client.get("/m1/rooms/11/seats", params=interval).json()
+    assert [seat["status"] for seat in statuses] == ["MAINTENANCE", "AVAILABLE"]
+    assert client.post("/m1/reservations", json={"seat_id": 31, **interval}).status_code == 409
+    assert client.post("/m1/reservations", json={"seat_id": 32, **interval}).status_code == 201
+    assert client.get("/m1/rooms/12/available-seats", params=interval).json() == [41]
+
+    released = client.delete(f"{endpoint}/8001", headers=auth)
+    assert released.status_code == 200
+    released_record = released.json()
+    assert released_record["seat_id"] == 31 and released_record["released_at"].endswith("Z")
+    assert client.delete(f"{endpoint}/8001", headers=auth).json() == released_record
+    delayed_retry = client.post(endpoint, json=payload, headers=auth)
+    assert delayed_retry.status_code == 200 and delayed_retry.json() == released_record
+    assert client.get("/m1/rooms/11/available-seats", params=interval).json() == [31]
+
+    room_hold = client.post(
+        endpoint, json={"order_id": 8002, "room_id": 11, "seat_id": None}, headers=auth,
+    )
+    assert room_hold.status_code == 201 and room_hold.json()["seat_id"] is None
+    assert client.get("/m1/rooms/11/available-seats", params=interval).json() == []
+    m2_block = client.post(
+        "/m1/internal/room-blocks",
+        json={
+            "room_id": 11, "start_at": start.isoformat(),
+            "end_at": (start + timedelta(hours=1)).isoformat(), "source_id": 8003,
+        },
+        headers={"Authorization": f"Bearer {m2_token}"},
+    )
+    assert m2_block.status_code == 409
+    permissions.add("m1:operate")
+    history = client.get("/m1/operations/rooms/11/maintenance-history")
+    assert history.status_code == 200
+    assert {(item["source_id"], item["seat_id"]) for item in history.json()} == {
+        (8001, 31), (8002, None),
+    }
+    assert client.delete(f"{endpoint}/99999", headers=auth).status_code == 404
