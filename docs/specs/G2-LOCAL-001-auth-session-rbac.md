@@ -4,13 +4,13 @@
 
 2026-11-27 文档整合草稿，来源为 `dd7474918e9ca956e8fb2549fd6ea0ee1ac58042`。原编号为 SPEC-001，整合时改用组内任务编号。以下实现说明已按该分支代码校正：身份依赖为 `current_user(request)`，会话自登录起固定 30 分钟到期。2026-10-21 的实验记录保留原日期与命令；本次未重新执行这些实验。
 
-需求：[D-R01](../requirements.md)（登录与会话，必做）、D-R02 的固定角色部分（管理页面延期）、[M2-R01](../requirements.md) 的权限判定前置。认证取舍见 [ADR-005](../../.agents/notes/proposed/architecture/2026-10-21-adr-005-session-authentication.md)。
+需求：[D-R01](../requirements.md)（登录与会话，必做）、D-R02 固定角色与动态权限映射（LOCAL-037）、[M2-R01](../requirements.md) 的权限判定前置。认证取舍见 [ADR-005](../../.agents/notes/proposed/architecture/2026-10-21-adr-005-session-authentication.md)。
 
 ## 背景与原任务依据
 
 原分支记录：用户（G2 负责人）在 2026-10-20 明确两项口径：`room:apply` 授予 `teacher` 与学生组织负责人 `org_leader`，不授予 `student`；页面采用静态 HTML + 原生 JS 调用 JSON 接口。并在同日要求把工作放回本仓库、按模块分步提交。
 
-本任务只完成 [需求基线](../requirements.md) 中 D-R01 与 D-R02 的固定角色部分。原任务以 Review 1 计划为输入，该计划文件现已删除，当前范围由需求基线维护。原任务的实施记录不代表三组已完成公共字段会议或 ADR 表决；D-R05 审计、动态角色管理、密码找回与注册仍按计划延期。
+原任务完成 [需求基线](../requirements.md) 中 D-R01 与 D-R02 的固定角色和权限种子；LOCAL-037 补充管理员的角色权限映射管理。原任务以 Review 1 计划为输入，该计划文件现已删除，当前范围由需求基线维护。原任务的实施记录不代表三组已完成公共字段会议或 ADR 表决；D-R05 审计、密码找回与注册仍按计划延期。
 
 ## 范围
 
@@ -22,7 +22,7 @@
 
 ## 不做项
 
-动态角色/权限管理页面（D-R02 延期部分）、密码找回与改密、自助注册、JWT 或外部身份提供方、多设备会话列表、滑动续期、登录限流与审计（D-R05 延期）。不提供硬编码“已登录”依赖。
+用户与角色成员关系管理、密码找回与改密、自助注册、JWT 或外部身份提供方、多设备会话列表、滑动续期、登录限流与审计（D-R05 延期）。不提供硬编码“已登录”依赖。
 
 ## 约束
 
@@ -45,7 +45,7 @@
 
 ## 相关文件
 
-`database/migrations/V1__init.sql`（G3 汇总的公共文件，公共契约仍需相关组评审）、`database/seed.sql`（演示账号，幂等）、`app/d/auth/password.py`、`session.py`、`users.py`、`dependencies.py`、`router.py`、`errors.py`、`app/main.py`、`tests/d/auth/`、本文件。
+`database/migrations/V1__init.sql`（G3 汇总的公共文件，公共契约仍需相关组评审）、`database/seed.sql`（演示账号，幂等）、`app/d/auth/password.py`、`session.py`、`users.py`、`role_permissions.py`、`dependencies.py`、`router.py`、`errors.py`、`web/templates/m2-role-permissions.html`、`web/assets/d/auth/`、`app/main.py`、`tests/d/auth/`、本文件。
 
 ## 数据契约（供三组确认）
 
@@ -84,7 +84,7 @@ CREATE TABLE session (
 CREATE INDEX session_user_id ON session (user_id);
 ```
 
-固定角色：`student`、`teacher`、`org_leader`、`approver`、`repairer`、`admin`。G2 声明的权限码：`room:apply` → `teacher`、`org_leader`；`room:approve` → `approver`、`admin`。`student` 不授予 `room:apply`，用于演示拒绝路径。其他组只追加自己的权限码，不改动这些授权。
+固定角色：`student`、`teacher`、`org_leader`、`approver`、`repairer`、`admin`。默认权限码由种子建立；管理员可通过 LOCAL-037 替换非 `admin` 角色的权限映射，授权变更影响后续请求。`admin` 映射保持固定；角色成员关系与权限码目录不通过此页面修改。
 
 ## 验收标准
 

@@ -1,8 +1,10 @@
 """认证接口：登录、退出、当前身份。挂在 /m2 下，三组共用同一会话。"""
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, Field
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
 from app.d.auth.errors import api_error
 from app.d.auth.dependencies import current_user
@@ -13,6 +15,12 @@ from app.d.auth.session import (
     create_session,
     find_session_user,
     revoke_session,
+)
+from app.d.auth.role_permissions import (
+    RolePermissionError,
+    list_permissions,
+    list_role_permissions,
+    replace_role_permissions,
 )
 from app.d.auth.users import SessionUser, find_credentials
 
@@ -26,6 +34,29 @@ _DUMMY_HASH = "pbkdf2_sha256$200000$" + "00" * 16 + "$" + "11" * 32
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
+
+
+class RolePermissionUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    permission_codes: list[str] = Field(max_length=100)
+
+    @field_validator("permission_codes")
+    @classmethod
+    def unique_permission_codes(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("权限码不能重复")
+        return value
+
+
+def admin_user(user: SessionUser = Depends(current_user)) -> SessionUser:
+    if "admin" not in user.roles:
+        raise api_error(403, "需要管理员角色")
+    return user
+
+
+def _role_permission_error(error: RolePermissionError):
+    return api_error(error.status_code, error.message, error.code)
 
 
 def _identity(user: SessionUser) -> dict:
@@ -79,3 +110,38 @@ def logout(request: Request, response: Response) -> dict:
 @router.get("/auth/me", tags=["认证"])
 def me(user: SessionUser = Depends(current_user)) -> dict:
     return _identity(user)
+
+
+@router.get("/auth/roles/page", include_in_schema=False)
+def role_permissions_page(_user: SessionUser = Depends(admin_user)) -> FileResponse:
+    return FileResponse(
+        PROJECT_ROOT / "web" / "templates" / "m2-role-permissions.html",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/auth/roles", tags=["认证与权限"])
+def get_role_permissions(
+    request: Request, _user: SessionUser = Depends(admin_user)
+) -> dict:
+    return {
+        "items": list_role_permissions(request.app.state.settings.database_path),
+        "permissions": list_permissions(request.app.state.settings.database_path),
+    }
+
+
+@router.put("/auth/roles/{role_code}/permissions", tags=["认证与权限"])
+def put_role_permissions(
+    role_code: str,
+    payload: RolePermissionUpdate,
+    request: Request,
+    _user: SessionUser = Depends(admin_user),
+) -> dict:
+    try:
+        return replace_role_permissions(
+            request.app.state.settings.database_path,
+            role_code,
+            payload.permission_codes,
+        )
+    except RolePermissionError as error:
+        raise _role_permission_error(error) from error
