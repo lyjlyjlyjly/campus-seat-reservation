@@ -64,13 +64,33 @@ class RoomBlockCreate(BaseModel):
 
 
 def current_user(request: Request):
+    cached = getattr(request.state, "m1_session_user", None)
+    if cached is not None:
+        return cached
     try:
         auth = import_module("app.d.auth.dependencies")
     except ModuleNotFoundError as exc:
         if exc.name != "app.d.auth.dependencies":
             raise
         raise HTTPException(503, "共享登录尚未接入") from exc
-    return auth.current_user(request)
+    user = auth.current_user(request)
+    request.state.m1_session_user = user
+    return user
+
+
+def optional_current_user(request: Request):
+    """目录允许匿名访问；无效或不可用会话按公共用户处理。"""
+    if hasattr(request.state, "m1_session_user"):
+        return request.state.m1_session_user
+    try:
+        return current_user(request)
+    except HTTPException as exc:
+        if exc.status_code == 401 or (
+            exc.status_code == 503 and exc.detail == "共享登录尚未接入"
+        ):
+            request.state.m1_session_user = None
+            return None
+        raise
 
 
 def current_user_id(user=Depends(current_user)) -> int:
@@ -126,25 +146,33 @@ def run(request: Request, action, *args, read_only: bool = False):
 
 
 @router.get("/rooms")
-def list_rooms(request: Request):
-    return run(request, rooms.list_rooms, read_only=True)
+def list_rooms(request: Request, user=Depends(optional_current_user)):
+    adapter = getattr(request.app.state, "m1_spaces", None)
+    department_code = None if user is None else user.department_code
+    return run(request, rooms.list_rooms, adapter, department_code, read_only=True)
 
 
 @router.get("/rooms/{room_id}")
-def room_detail(request: Request, room_id: int):
-    return run(request, rooms.room_detail, room_id, read_only=True)
+def room_detail(
+    request: Request, room_id: int, user=Depends(optional_current_user),
+):
+    adapter = getattr(request.app.state, "m1_spaces", None)
+    department_code = None if user is None else user.department_code
+    return run(request, rooms.room_detail, room_id, adapter, department_code, read_only=True)
 
 
 @router.get("/rooms/{room_id}/seats")
 def list_seats(
     request: Request, room_id: int, start_at: datetime, end_at: datetime,
     power_only: bool = False, adapter: seats.SeatCatalog = Depends(spaces),
+    user=Depends(optional_current_user),
 ):
     if not callable(getattr(adapter, "seats", None)):
         raise HTTPException(503, "座位详情尚未接入")
     return run(
         request, seats.list_seats, adapter, room_id,
-        start_at, end_at, power_only, read_only=True,
+        start_at, end_at, power_only,
+        None if user is None else user.department_code, read_only=True,
     )
 
 
@@ -152,18 +180,24 @@ def list_seats(
 def available_seats(
     request: Request, room_id: int, start_at: datetime, end_at: datetime,
     adapter: reservations.Spaces = Depends(spaces),
+    user=Depends(optional_current_user),
 ):
-    return run(request, reservations.search, adapter, room_id, start_at, end_at, read_only=True)
+    return run(
+        request, reservations.search, adapter, room_id, start_at, end_at,
+        None if user is None else user.department_code, read_only=True,
+    )
 
 
 @router.post("/reservations", status_code=201)
 def create_reservation(
     request: Request, booking: Booking, user_id: int = Depends(current_user_id),
     adapter: reservations.Spaces = Depends(spaces),
+    user=Depends(optional_current_user),
 ):
     return run(
         request, reservations.book, adapter, user_id,
         booking.seat_id, booking.start_at, booking.end_at,
+        None if user is None else user.department_code,
     )
 
 
