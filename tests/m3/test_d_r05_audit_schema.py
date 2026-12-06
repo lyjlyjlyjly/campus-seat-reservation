@@ -19,6 +19,13 @@ def test_m3_d_r05_v12_upgrade_preserves_v11_data_without_synthetic_events(
         if version <= 11:
             shutil.copyfile(migration, v11_migrations / migration.name)
 
+    v12_migrations = tmp_path / "v12_migrations"
+    v12_migrations.mkdir()
+    for migration in migrations_dir.glob("V*.sql"):
+        version = int(migration.name.split("__", 1)[0][1:])
+        if version <= 12:
+            shutil.copyfile(migration, v12_migrations / migration.name)
+
     assert initialize_database(v1_database, migrations_dir=v11_migrations) == 11
     with connect_database(v1_database) as connection:
         order_id = insert_order(connection)
@@ -40,7 +47,7 @@ def test_m3_d_r05_v12_upgrade_preserves_v11_data_without_synthetic_events(
             )
         ]
 
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 12
+    assert initialize_database(v1_database, migrations_dir=v12_migrations) == 12
     with connect_database(v1_database) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
         assert [
@@ -61,7 +68,7 @@ def test_m3_d_r05_v12_upgrade_preserves_v11_data_without_synthetic_events(
                AND name='operation_audit_event_object'"""
         ).fetchone() is not None
 
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 12
+    assert initialize_database(v1_database, migrations_dir=v12_migrations) == 12
     with connect_database(v1_database, read_only=True) as connection:
         assert connection.execute(
             "SELECT COUNT(*) FROM operation_audit_event"
