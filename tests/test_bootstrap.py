@@ -1,4 +1,5 @@
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -35,6 +36,113 @@ def test_migrations_and_seed_can_be_replayed_without_duplicate_data(
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
         rows = connection.execute("SELECT code, label FROM sample_items").fetchall()
         assert [tuple(row) for row in rows] == [("one", "示例")]
+
+
+def test_local_043_m1_role_permission_migration_preserves_existing_rbac_and_is_idempotent(
+    tmp_path: Path,
+):
+    database = tmp_path / "campus.sqlite3"
+    migrations_dir = PROJECT_ROOT / "database" / "migrations"
+    baseline_migrations = tmp_path / "baseline-migrations"
+    baseline_migrations.mkdir()
+    for migration in migrations_dir.glob("V*.sql"):
+        version = int(migration.name.split("__", 1)[0][1:])
+        if version < 10:
+            shutil.copy2(migration, baseline_migrations / migration.name)
+
+    initialize_database(database, migrations_dir=baseline_migrations)
+    with connect_database(database) as connection:
+        roles_before = [
+            tuple(row)
+            for row in connection.execute("SELECT code, name FROM role ORDER BY code")
+        ]
+        existing_permissions_before = [
+            row[0]
+            for row in connection.execute(
+                "SELECT code FROM permission WHERE code NOT LIKE 'm1:%' ORDER BY code"
+            )
+        ]
+        existing_mappings_before = [
+            tuple(row)
+            for row in connection.execute(
+                """SELECT r.code, p.code
+                   FROM role_permission AS rp
+                   JOIN role AS r ON r.id = rp.role_id
+                   JOIN permission AS p ON p.id = rp.permission_id
+                   WHERE p.code IN (""" + ", ".join("?" for _ in existing_permissions_before) + ") "
+                "ORDER BY r.code, p.code",
+                existing_permissions_before,
+            )
+        ]
+
+    initialize_database(database)
+    latest_version = len(list(migrations_dir.glob("V*.sql")))
+    with connect_database(database) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == latest_version
+        assert [
+            tuple(row)
+            for row in connection.execute("SELECT code, name FROM role ORDER BY code")
+        ] == roles_before
+        assert [
+            row[0]
+            for row in connection.execute(
+                "SELECT code FROM permission WHERE code IN (" + ", ".join("?" for _ in existing_permissions_before) + ") ORDER BY code",
+                existing_permissions_before,
+            )
+        ] == existing_permissions_before
+        assert [
+            tuple(row)
+            for row in connection.execute(
+                """SELECT r.code, p.code
+                   FROM role_permission AS rp
+                   JOIN role AS r ON r.id = rp.role_id
+                   JOIN permission AS p ON p.id = rp.permission_id
+                   WHERE p.code IN (""" + ", ".join("?" for _ in existing_permissions_before) + ") "
+                "ORDER BY r.code, p.code",
+                existing_permissions_before,
+            )
+        ] == existing_mappings_before
+        new_permissions = {
+            row["code"]: row["description"]
+            for row in connection.execute(
+                "SELECT code, description FROM permission WHERE code IN (?, ?) ORDER BY code",
+                ("m1:manage_opening_hours", "m1:operate"),
+            )
+        }
+        assert new_permissions == {
+            "m1:manage_opening_hours": "配置和读取教室预约开放时段",
+            "m1:operate": "读取教室签到码、运营统计及状态历史",
+        }
+        new_mappings = [
+            tuple(row)
+            for row in connection.execute(
+                """SELECT r.code, p.code
+                   FROM role_permission AS rp
+                   JOIN role AS r ON r.id = rp.role_id
+                   JOIN permission AS p ON p.id = rp.permission_id
+                   WHERE p.code IN (?, ?)
+                   ORDER BY r.code, p.code""",
+                ("m1:manage_opening_hours", "m1:operate"),
+            )
+        ]
+        assert new_mappings == [
+            ("admin", "m1:manage_opening_hours"),
+            ("admin", "m1:operate"),
+        ]
+
+    initialize_database(database)
+    with connect_database(database) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == latest_version
+        assert connection.execute(
+            "SELECT COUNT(*) FROM permission WHERE code IN (?, ?)",
+            ("m1:manage_opening_hours", "m1:operate"),
+        ).fetchone()[0] == 2
+        assert connection.execute(
+            """SELECT COUNT(*) FROM role_permission AS rp
+               JOIN permission AS p ON p.id = rp.permission_id
+               WHERE p.code IN (?, ?)""",
+            ("m1:manage_opening_hours", "m1:operate"),
+        ).fetchone()[0] == 2
 
 
 def test_seed_is_explicit_and_does_not_run_during_default_initialization(

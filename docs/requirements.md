@@ -22,7 +22,7 @@ main 已包含共享 V1 schema、G2 登录会话与 M2 申请审批、M3 工单�
 | ID | 需求 | Given–When–Then 验收 | 本轮安排 | 实现 / 测试 / PR |
 |---|---|---|---|---|
 | M1-R01 | 自习室、开放时间与院系管理 | Given 管理员及房间主数据，When 配置开放时间和院系限制，Then 搜索与预约遵循配置且普通用户不能更改。 | 开放时段配置、D-R03 V7 主数据及 LOCAL-034 应用接入已合入；LOCAL-038 G3 候选增加 V9 用户院系字段和 D 可见范围 adapter，待 G1/G2 评审；G2 会话院系与 G1 查询/预约拒绝路径尚未实现 | [开放时段配置](specs/M1-LOCAL-012-opening-hours.md) / [D-R03](specs/LOCAL-033-d-r03-space-master-data.md) / [应用接入](specs/LOCAL-034-spaces-route-mount.md) / [院系访问规格](specs/LOCAL-038-m1-department-visibility.md)
-| M1-R02 | 配置教室/运营角色权限 | Given 管理员与权限项，When 变更角色授权，Then 相关接口按新授权允许或拒绝。 | 延期 R1；本轮仅固定角色 | — |
+| M1-R02 | 配置教室/运营角色权限 | Given 管理员与权限项，When 变更角色授权，Then 相关接口按新授权允许或拒绝。 | LOCAL-043 G3 候选 V10 登记 `m1:manage_opening_hours` 与 `m1:operate` 并默认授予 `admin`；G1 路由权限接入及 G1/G2 契约评审待完成 | [LOCAL-043](specs/LOCAL-043-m1-role-permissions.md) |
 | M1-R03 | 整点预约、最多 4 小时 | Given 可预约座位和开放时段，When 提交整点 1–4 小时且无冲突的预约，Then 保存；非整点、超过上限、结束不晚于开始或冲突时拒绝且不新增记录。 | 核心规则与正式迁移已实现；LOCAL-034 在应用启动检测到 V7 后注入 D adapter，M1 API 可读取正式座位主数据；浏览器人工验收待完成 | [模块实现](../app/m1/reservations.py) / [行为测试](../tests/m1/test_reservations.py) / [迁移与适配器](specs/LOCAL-033-d-r03-space-master-data.md) / [应用接入](specs/LOCAL-034-spaces-route-mount.md)
 | M1-R04 | 每室每日动态码签到 | Given 有效预约和当日教室编码，When 输入匹配编码，Then 完成签到；错误编码或非本人预约被拒绝。 | 延期 R1 | [内部服务与测试](specs/M1-LOCAL-008-attendance.md) / [本人签到入口与运维命令](specs/M1-LOCAL-009-check-in-entry.md) / [教室码展示](specs/M1-LOCAL-010-operations.md)，待真实账号验收 |
 | M1-R05 | 开始前及未签到提醒 | Given 预约未取消且满足时间条件，When 到达规定提醒时点，Then 按获准渠道提醒且不重复；渠道和调度范围待确认。 | 延期 R1，通知范围待讨论 | [站内提醒与测试](specs/M1-LOCAL-011-reminders-and-history.md)，外部发送和调度待确认 |
