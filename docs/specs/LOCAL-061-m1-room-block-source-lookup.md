@@ -47,4 +47,4 @@ AI 初始建议：方案 A。人的选择及授权依据：用户在当前会话
 
 ## 实际结果
 
-命令与输出摘要：待运行。未运行项及原因：实现完成后执行。人工验收人、日期、依据：待验收。
+命令与输出摘要：`python -m pytest tests/m1/test_room_blocks.py -q` → 4 passed；`python scripts/ci.py` → Git 单模块/提交格式检查、Note 检查和 Python 编译检查通过，749 passed。CI 使用仓库已有虚拟环境运行。未运行项及原因：G2 的真实 HTTP 调用和业务流程验证属于后续 G2 PR。人工验收人、日期、依据：待验收；G1/G2 跨组评审待完成。
