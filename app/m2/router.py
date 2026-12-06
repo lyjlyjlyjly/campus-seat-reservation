@@ -16,7 +16,7 @@ from app.d.auth.dependencies import current_user, require_permission
 from app.d.auth.errors import api_error
 from app.d.auth.users import SessionUser
 from app.m2 import applications
-from app.m2.times import InvalidPeriod, parse_period
+from app.m2.times import InvalidBookingConfiguration, InvalidPeriod, max_booking_hours, parse_period
 
 router = APIRouter()
 
@@ -77,6 +77,15 @@ def list_rooms(request: Request, _user: SessionUser = Depends(current_user)) -> 
     return {"items": applications.list_rooms(request.app.state.settings.database_path)}
 
 
+@router.get("/booking-policy", tags=["M2 教室借用"])
+def booking_policy(_user: SessionUser = Depends(current_user)) -> dict:
+    """返回已登录申请页应展示的最大借用时长。"""
+    try:
+        return {"max_booking_hours": max_booking_hours()}
+    except InvalidBookingConfiguration as error:
+        raise api_error(503, str(error), "configuration_unavailable") from error
+
+
 @router.post("/applications", status_code=201, tags=["M2 教室借用"])
 def create_application(
     payload: ApplicationCreate,
@@ -85,6 +94,8 @@ def create_application(
 ) -> dict:
     try:
         start_at, end_at, hours = parse_period(payload.start_at, payload.end_at)
+    except InvalidBookingConfiguration as error:
+        raise api_error(503, str(error), "configuration_unavailable") from error
     except InvalidPeriod as error:
         raise api_error(422, str(error), "invalid_request") from error
 

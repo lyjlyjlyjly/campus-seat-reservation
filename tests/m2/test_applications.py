@@ -122,6 +122,60 @@ def test_m2_r02_more_than_four_hours_is_rejected(seeded_client: TestClient, logi
     assert longest_ok.status_code == 201
 
 
+def test_m2_r02_booking_policy_requires_login_and_defaults_to_four(
+    seeded_client: TestClient, login, monkeypatch
+):
+    monkeypatch.delenv("CAMPUS_M2_MAX_BOOKING_HOURS", raising=False)
+    assert seeded_client.get("/m2/booking-policy").status_code == 401
+
+    teacher = _as(seeded_client, login, "teacher")
+    policy = teacher.get("/m2/booking-policy")
+    assert policy.status_code == 200
+    assert policy.json() == {"max_booking_hours": 4}
+
+
+def test_m2_r02_configured_maximum_is_shared_by_policy_and_application_api(
+    seeded_client: TestClient, login, monkeypatch
+):
+    monkeypatch.setenv("CAMPUS_M2_MAX_BOOKING_HOURS", "2")
+    teacher = _as(seeded_client, login, "teacher")
+    room = _rooms(teacher)[0]
+
+    assert teacher.get("/m2/booking-policy").json() == {"max_booking_hours": 2}
+    too_long = teacher.post(
+        "/m2/applications", json=_body(room["id"], hour=9, hours=3)
+    )
+    assert too_long.status_code == 422
+    assert "2 小时" in too_long.json()["message"]
+    assert teacher.get("/m2/applications").json()["total"] == 0
+
+    at_limit = teacher.post(
+        "/m2/applications", json=_body(room["id"], hour=13, hours=2)
+    )
+    assert at_limit.status_code == 201
+    assert at_limit.json()["hours"] == 2
+
+
+@pytest.mark.parametrize("configured", ("", "0", "5", "two"))
+def test_m2_r02_invalid_booking_limit_fails_closed_without_creating_application(
+    seeded_client: TestClient, login, monkeypatch, configured: str
+):
+    monkeypatch.setenv("CAMPUS_M2_MAX_BOOKING_HOURS", configured)
+    teacher = _as(seeded_client, login, "teacher")
+    room = _rooms(teacher)[0]
+
+    policy = teacher.get("/m2/booking-policy")
+    assert policy.status_code == 503
+    assert policy.json()["error"] == "configuration_unavailable"
+
+    rejected = teacher.post(
+        "/m2/applications", json=_body(room["id"], hour=9, hours=2)
+    )
+    assert rejected.status_code == 503
+    assert rejected.json()["error"] == "configuration_unavailable"
+    assert teacher.get("/m2/applications").json()["total"] == 0
+
+
 def test_m2_r02_overlapping_slot_in_same_room_is_conflict(seeded_client: TestClient, login):
     client = _as(seeded_client, login, "teacher")
     other = _as(seeded_client, login, "leader")
