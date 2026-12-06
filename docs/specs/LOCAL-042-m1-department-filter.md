@@ -1,6 +1,6 @@
 # LOCAL-042：M1 院系范围过滤
 
-日期：2026-12-06。责任组：G1。依赖 PR #59 的 G3 V9 空间访问 adapter 与 PR #61 的 G2 `SessionUser.department_code`；两项已合入 `main`。用户此前已授权逐组件补完剩余需求、允许自行定义所需接口并逐项提交 PR，本 spec 记录该授权。
+日期：2026-12-06。责任组：G1。PR：[PR #62](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/62)（已创建，GitHub CI 两条检查通过，待评审）。依赖 PR #59 的 G3 V9 空间访问 adapter 与 PR #61 的 G2 `SessionUser.department_code`；两项已合入 `main`。用户此前已授权逐组件补完剩余需求、允许自行定义所需接口并逐项提交 PR，本 spec 记录该授权。
 
 ## 范围与约束
 
