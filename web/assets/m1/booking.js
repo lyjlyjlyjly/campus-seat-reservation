@@ -13,6 +13,7 @@ const historyList = byId("history");
 const confirmation = byId("confirmation");
 const checkIn = byId("check-in");
 let checkInReservation = null;
+let rebookSourceId = null;
 const format = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "short",
 });
@@ -161,16 +162,18 @@ function addAction(item, label, handler) {
 function clearSeatSelection() {
   selectedSeat = null;
   selectedSeatLabel = "";
+  rebookSourceId = null;
   for (const card of seats.querySelectorAll(".seat-card.is-selected")) {
     card.classList.remove("is-selected");
     card.setAttribute("aria-pressed", "false");
   }
 }
 
-function selectSeat(id, label = "", cardButton = null) {
+function selectSeat(id, label = "", cardButton = null, sourceReservationId = null) {
   clearSeatSelection();
   selectedSeat = id;
   selectedSeatLabel = label || String(id);
+  rebookSourceId = sourceReservationId;
   if (cardButton) {
     cardButton.classList.add("is-selected");
     cardButton.setAttribute("aria-pressed", "true");
@@ -186,7 +189,8 @@ function refreshSummary() {
     ? `座位 ${selectedSeatLabel}（编号 ${selectedSeat}）`
     : `座位 ${selectedSeat}`;
   const rangeText = interval ? interval.display : "请选择有效日期与整点";
-  byId("summary").textContent = `${seatTitle}，北京时间 ${rangeText}`;
+  const action = rebookSourceId === null ? "预约" : `再约预约 ${rebookSourceId}`;
+  byId("summary").textContent = `${action}：${seatTitle}，北京时间 ${rangeText}`;
 }
 
 function clearSeatGrid() {
@@ -272,14 +276,28 @@ search.addEventListener("submit", event => {
 confirmation.addEventListener("submit", event => {
   event.preventDefault();
   if (!bookingDate.reportValidity()) return;
-  const payload = { seat_id: selectedSeat, ...times() };
+  const sourceReservationId = rebookSourceId;
+  const payload = sourceReservationId === null
+    ? { seat_id: selectedSeat, ...times() }
+    : times();
   update(event.submitter, byId("booking-status"), async () => {
-    const booking = await request("/reservations", {
+    const path = sourceReservationId === null
+      ? "/reservations"
+      : `/reservations/${sourceReservationId}/rebook`;
+    const booking = await request(path, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
     });
     confirmation.hidden = true;
     clearSeatSelection();
     clearSeatGrid();
+    if (sourceReservationId !== null) {
+      try {
+        byId("history-status").textContent = await loadHistory();
+      } catch (error) {
+        byId("history-status").textContent = `再约已成功（编号 ${booking.id}），但历史刷新失败：${error.message}`;
+      }
+      return `再约成功，新预约编号 ${booking.id}。`;
+    }
     return `预约成功，编号 ${booking.id}。可在「我的预约」查询。`;
   }, true);
 });
@@ -360,12 +378,14 @@ async function loadHistory() {
       }
       return describe(detail);
     }));
-    addAction(item, "再约此座位", () => {
-      selectSeat(record.seat_id);
-      bookingDate.focus();
-    });
     const start = Date.parse(record.start_at);
     const now = Date.now();
+    if (record.status !== "BOOKED" || start <= now) {
+      addAction(item, "再约此座位", () => {
+        selectSeat(record.seat_id, "", null, record.id);
+        bookingDate.focus();
+      });
+    }
     if (record.status === "BOOKED" && start <= now && now < start + 15 * 60 * 1000) {
       addAction(item, "签到", () => {
         checkInReservation = record.id;
