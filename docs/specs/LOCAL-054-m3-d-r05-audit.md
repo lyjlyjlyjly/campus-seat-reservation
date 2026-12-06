@@ -1,6 +1,6 @@
 # LOCAL-054：M3 派单操作接入 D-R05 审计
 
-日期：2026-12-06。需求：D-R05、M3-R02。责任组：G3。Issue：未创建，使用本地任务编号 LOCAL-054。项目负责人已在 [LOCAL-050](LOCAL-050-d-r05-audit-contract.md) 记录 2026-12-06 的确认：D-R05 契约已完成协调并授权按该方案实施。本任务在独立 worktree `F:\gitlab\campus-seat-integration-local054-m3-d-r05-audit`、分支 `m3/local-054-d-r05-audit`，基线为 PR #70 合并提交 `f10635d`（PR head `3271adc` 已是其祖先）。项目负责人复核确认 G3 与 G1 无代码依赖，可各自按单组 PR 推进；G1 PR #71 已创建并保持独立，本任务作为 G3 候选单独提交审阅。
+日期：2026-12-06。需求：D-R05、M3-R02。责任组：G3。Issue：未创建，使用本地任务编号 LOCAL-054。项目负责人已在 [LOCAL-050](LOCAL-050-d-r05-audit-contract.md) 记录 2026-12-06 的确认：D-R05 契约已完成协调并授权按该方案实施。本任务在独立 worktree `F:\gitlab\campus-seat-integration-local054-m3-d-r05-audit`、分支 `m3/local-054-d-r05-audit`，基线为 PR #70 合并提交 `f10635d`（PR head `3271adc` 已是其祖先）。项目负责人复核确认 G3 与 G1 无代码依赖，可各自按单组 PR 推进；G1 PR #71 已创建并保持独立，本任务已作为 G3 独立 PR #72 提交审阅；PR #72 首轮远端 CI 两项检查通过，人工审阅待完成。
 
 ## 范围与约束
 
@@ -41,4 +41,4 @@
 - `git diff --check`：通过。
 - 初次使用系统 Python 3.10.0 时未找到 pytest；改用已有项目虚拟环境运行，没有安装或修改依赖。
 - 完整 `scripts/ci.py`：738 passed，2 条 FastAPI/Starlette 依赖弃用警告，206.50 秒；Git 范围门禁、Note 检查、模块编译和 CI 其余检查均通过。
-- PR #70 的平台 CI、评审和合并由负责人核实（合并提交 `f10635d`）。本任务不做真实账号/浏览器验收；本分支的远端 PR CI 与人工审阅待完成。
+- PR #70 的平台 CI、评审和合并由负责人核实（合并提交 `f10635d`）。本任务不做真实账号/浏览器验收；PR #72 首轮远端 CI 两项检查通过，人工审阅待完成。
