@@ -222,10 +222,10 @@ def test_d_r03_adapter_reads_real_master_data_and_fails_closed_for_inactive_seat
 
 
 def test_d_r03_schema_and_seed_are_idempotent(seeded_settings):
-    assert initialize_database(seeded_settings.database_path, seed_path=SEED_PATH) == 7
-    assert initialize_database(seeded_settings.database_path, seed_path=SEED_PATH) == 7
+    assert initialize_database(seeded_settings.database_path, seed_path=SEED_PATH) == 8
+    assert initialize_database(seeded_settings.database_path, seed_path=SEED_PATH) == 8
     with connect_database(seeded_settings.database_path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 8
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         assert db.execute("SELECT COUNT(*) FROM building").fetchone()[0] == 2
         assert db.execute("SELECT COUNT(*) FROM department").fetchone()[0] == 3

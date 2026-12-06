@@ -28,7 +28,7 @@ def test_m3_r01_create_commits_normalized_text_and_server_time_across_connection
     timestamp = datetime.strptime(order["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     assert before <= timestamp <= after
     assert order == {
-        "id": order_id, "reporter_id": 1, "room_id": 10,
+        "id": order_id, "reporter_id": 1, "room_id": 10, "seat_id": None,
         "fault_type": "ELECTRICAL", "description": text, "status": "REPORTED",
         "assigned_to": None, "assigned_by": None, "assigned_at": None, "started_at": None,
         "completed_at": None, "accepted_at": None, "rating": None,

@@ -62,7 +62,8 @@
       const list = element("ul"); list.className = "order-list";
       for (const item of items) {
         const row = element("li");
-        row.append(element("h3", `#${item.id} · ${item.room_name}`));
+        const seat = item.seat_label ? ` · 座位 ${item.seat_label}${item.seat_location ? `（${item.seat_location}）` : ""}` : "";
+        row.append(element("h3", `#${item.id} · ${item.room_name}${seat}`));
         row.append(element("p", `${label(categories, item.fault_type)} · ${label(states, item.status)}`));
         row.append(element("p", `创建：${beijingTime(item.created_at)}`));
         if (item.assigned_at != null) row.append(element("p", `派单：${beijingTime(item.assigned_at)} · 受理人 #${item.assigned_to}`));
@@ -72,7 +73,8 @@
       queueMessage.textContent = items.length ? `共 ${items.length} 条${label(states, status.value)}工单。` : "当前状态暂无工单。";
       const reassigning = status.value === "ASSIGNED";
       options(order, items.filter(item => item.status === status.value && ["REPORTED", "ASSIGNED"].includes(item.status)),
-        reassigning ? "请选择待重新指派工单" : "请选择待派工单", item => `#${item.id} · ${item.room_name}`);
+        reassigning ? "请选择待重新指派工单" : "请选择待派工单", item =>
+          `#${item.id} · ${item.room_name}${item.seat_label ? ` · ${item.seat_label}${item.seat_location ? `（${item.seat_location}）` : ""}` : ""}`);
       renderTargetOptions();
     }
     async function read(url) {

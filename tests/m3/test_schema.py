@@ -34,9 +34,9 @@ def order_rows(database):
 
 def test_m3_r01_empty_database_applies_real_shared_and_module_sql(tmp_path, migrations_dir):
     path = tmp_path / "empty.sqlite3"
-    assert initialize_database(path, migrations_dir=migrations_dir) == 7
+    assert initialize_database(path, migrations_dir=migrations_dir) == 8
     with connect_database(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
         assert connection.execute("SELECT COUNT(*) FROM app_user").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM room").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM repair_order").fetchone()[0] == 0
@@ -47,7 +47,7 @@ def test_m3_r01_empty_database_applies_real_shared_and_module_sql(tmp_path, migr
 
 def test_m3_r01_upgrade_and_repeat_preserve_shared_and_order_data(v1_database, migrations_dir):
     before = shared_rows(v1_database)
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 7
+    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 8
     after = shared_rows(v1_database)
     # V3 只追加授权行；升级前已有的共享数据必须仍是各自表的前缀。
     for table, rows in before.items():
@@ -59,7 +59,7 @@ def test_m3_r01_upgrade_and_repeat_preserve_shared_and_order_data(v1_database, m
     )
     saved = get_repair_order(v1_database, order_id)
     for _ in range(2):
-        assert initialize_database(v1_database, migrations_dir=migrations_dir) == 7
+        assert initialize_database(v1_database, migrations_dir=migrations_dir) == 8
         assert shared_rows(v1_database) == after
         assert get_repair_order(v1_database, order_id) == saved
         assert len(order_rows(v1_database)) == 1
@@ -178,10 +178,10 @@ def test_m3_r03_v4_upgrade_preserves_existing_orders_and_adds_nullable_completio
                       1, 1, '2026-11-12T04:00:00Z', '2026-11-12T05:00:00Z',
                       '2026-11-12T03:00:00Z', '2026-11-12T05:00:00Z')"""
         )
-    assert initialize_database(database, migrations_dir=migrations_dir) == 7
+    assert initialize_database(database, migrations_dir=migrations_dir) == 8
     saved = get_repair_order(database, 1)
     assert saved == {
-        "id": 1, "reporter_id": 1, "room_id": 10, "fault_type": "WATER",
+        "id": 1, "reporter_id": 1, "room_id": 10, "seat_id": None, "fault_type": "WATER",
         "description": "既有工单", "status": "IN_REPAIR", "assigned_to": 1,
         "assigned_by": 1, "assigned_at": "2026-11-12T04:00:00Z",
         "started_at": "2026-11-12T05:00:00Z", "completed_at": None,
@@ -189,20 +189,61 @@ def test_m3_r03_v4_upgrade_preserves_existing_orders_and_adds_nullable_completio
         "created_at": "2026-11-12T03:00:00Z", "updated_at": "2026-11-12T05:00:00Z",
     }
     with connect_database(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
         indexes = connection.execute(
             "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='repair_order'"
             " ORDER BY name"
         ).fetchall()
     assert [row[0] for row in indexes] == [
-        "repair_order_assignee_status", "repair_order_reporter_created",
+        "repair_order_assignee_status", "repair_order_reporter_created", "repair_order_seat_id",
         "repair_order_status_created",
     ]
-    assert initialize_database(database, migrations_dir=migrations_dir) == 7
+    assert initialize_database(database, migrations_dir=migrations_dir) == 8
     assert get_repair_order(database, 1) == saved
 
 
-@pytest.mark.parametrize("field", ["reporter_id", "room_id", "assigned_to", "assigned_by"])
+def test_m3_r01_v8_upgrade_preserves_v7_orders_as_room_level_reports(tmp_path, migrations_dir):
+    v7_migrations = tmp_path / "v7_migrations"
+    v7_migrations.mkdir()
+    for migration in migrations_dir.glob("V*.sql"):
+        version = int(migration.name.split("__", 1)[0][1:])
+        if version <= 7:
+            shutil.copyfile(migration, v7_migrations / migration.name)
+    database = tmp_path / "v7-upgrade.sqlite3"
+    assert initialize_database(database, migrations_dir=v7_migrations) == 7
+    with connect_database(database) as connection:
+        connection.execute(
+            "INSERT INTO app_user (id, username, password_hash, display_name)"
+            " VALUES (1, 'v7_reporter', 'not-a-login-fixture', 'V7 报修人')"
+        )
+        connection.execute(
+            "INSERT INTO room (id, name, capacity, is_active) VALUES (10, 'V7 教室', 30, 1)"
+        )
+        connection.execute(
+            "INSERT INTO seat (id, room_id, label, location) VALUES (101, 10, 'A-01', '靠窗')"
+        )
+        connection.execute(
+            """INSERT INTO repair_order (
+                id, reporter_id, room_id, fault_type, description, status,
+                created_at, updated_at
+            ) VALUES (7, 1, 10, 'OTHER', 'V7 既有工单', 'REPORTED',
+                      '2026-12-05T01:00:00Z', '2026-12-05T01:00:00Z')"""
+        )
+        before = dict(connection.execute("SELECT * FROM repair_order WHERE id=7").fetchone())
+
+    assert initialize_database(database, migrations_dir=migrations_dir) == 8
+    with connect_database(database) as connection:
+        after = dict(connection.execute("SELECT * FROM repair_order WHERE id=7").fetchone())
+        assert {key: after[key] for key in before} == before
+        assert after["seat_id"] is None
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
+    assert initialize_database(database, migrations_dir=migrations_dir) == 8
+    with connect_database(database, read_only=True) as connection:
+        assert dict(connection.execute("SELECT * FROM repair_order WHERE id=7").fetchone()) == after
+
+
+@pytest.mark.parametrize("field", ["reporter_id", "room_id", "seat_id", "assigned_to", "assigned_by"])
 def test_m3_r01_all_user_and_room_foreign_keys_are_enforced(database, insert_order, field):
     values = {"status": "IN_REPAIR", "assigned_to": 2, "assigned_by": 1,
               "assigned_at": "2026-11-12T04:00:00Z", "started_at": "2026-11-12T05:00:00Z"}

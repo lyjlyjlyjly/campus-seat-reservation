@@ -1,5 +1,9 @@
 # M3-LOCAL-006：本人工单列表与详情
 
+## 2026-12-05 LOCAL-035 扩展
+
+本人列表、派单列表、本人受理列表与可见详情现在附带可空 `seat_id`、`seat_label`、`seat_location`；座位关联由 [LOCAL-035](LOCAL-035-m3-seat-reporting.md) 提供。以下历史范围与验证记录保留原样。
+
 ## 2026-11-27 整合补充
 
 本批按 [LOCAL-010](LOCAL-010-branch-integration.md) 从 `e1fbd945251cdcc2cdc0a7d4226caa42f70ad8f0` 单独引入；前置创建功能已由 PR #18 合入 main。既有缺认证和无登录页用例显式构造外部依赖缺失场景，保留原有状态码、页面断言与真实被测业务，不再依赖 G2 是否已安装。生产代码与来源一致。

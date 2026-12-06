@@ -4,6 +4,7 @@ from pathlib import Path
 import sqlite3
 
 from app.common.db import connect_database
+from app.d.spaces.adapter import adapter as spaces_adapter
 from app.m3.errors import ReportError
 from app.m3.models import (
     AcceptanceCreate, AssignmentCreate, ORDER_STATES, ReportCreate, parse_order_id,
@@ -23,12 +24,17 @@ def _database_ready(database_path: Path) -> None:
 
 
 def _schema_ready(connection: sqlite3.Connection, *, assignment: bool = False) -> None:
-    required = {"app_user", "user_role", "role_permission", "permission", "room", "repair_order"}
+    required = {"app_user", "user_role", "role_permission", "permission", "room", "repair_order", "seat"}
     if assignment:
         required.add("role")
     tables = {row["name"] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     if not required <= tables:
         raise ReportError(503, "schema_unavailable", "报修所需迁移尚未接入，当前暂不可提交")
+    repair_columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(repair_order)")
+    }
+    if "seat_id" not in repair_columns:
+        raise ReportError(503, "schema_unavailable", "座位报修所需迁移尚未接入，当前暂不可提交")
 
 
 def _require_active_user(connection: sqlite3.Connection, user_id: int) -> None:
@@ -85,6 +91,27 @@ def list_rooms(database_path: Path, reporter_id: int) -> list[dict]:
         return reportable_rooms(connection)
 
 
+def list_reportable_seats(database_path: Path, reporter_id: int, room_id: int) -> list[dict]:
+    _database_ready(database_path)
+    with connect_database(database_path, read_only=True) as connection:
+        connection.execute("BEGIN")
+        _schema_ready(connection)
+        _require_reporter(connection, reporter_id)
+        if room_id <= 0:
+            raise ReportError(422, "invalid_request", "room_id 必须为正整数")
+        if room_id > 9223372036854775807:
+            return []
+        return [
+            {
+                "id": seat.id,
+                "label": seat.label,
+                "location": seat.location,
+                "has_power": seat.has_power,
+            }
+            for seat in spaces_adapter.seats(connection, room_id)
+        ]
+
+
 def create_report(database_path: Path, reporter_id: int, payload: ReportCreate) -> dict:
     _database_ready(database_path)
     with connect_database(database_path) as connection:
@@ -94,12 +121,28 @@ def create_report(database_path: Path, reporter_id: int, payload: ReportCreate) 
         _require_reporter(connection, reporter_id)
         if not reportable_rooms(connection, payload.room_id):
             raise ReportError(422, "unknown_room", "所选房间不存在或当前不可报修，请重新加载房间")
+        selected_seat = None
+        if payload.seat_id is not None:
+            if payload.seat_id > 9223372036854775807:
+                raise ReportError(422, "unknown_seat", "所选座位不存在或当前不可报修，请重新加载座位")
+            selected_seat = next(
+                (seat for seat in spaces_adapter.seats(connection, payload.room_id)
+                 if seat.id == payload.seat_id),
+                None,
+            )
+            if selected_seat is None:
+                raise ReportError(422, "unknown_seat", "所选座位不存在或当前不可报修，请重新加载座位")
         order_id = insert_repair_order(
             connection, reporter_id=reporter_id, room_id=payload.room_id,
+            seat_id=payload.seat_id,
             fault_type=payload.fault_type, description=payload.description,
         )
         item = dict(connection.execute(
-            "SELECT id, status, created_at FROM repair_order WHERE id = ?", (order_id,)
+            """SELECT id, status, created_at, seat_id,
+                      ? AS seat_label, ? AS seat_location
+               FROM repair_order WHERE id = ?""",
+            (selected_seat.label if selected_seat else None,
+             selected_seat.location if selected_seat else None, order_id),
         ).fetchone())
     # 上面的上下文已成功 COMMIT；失败包括提交阶段的锁冲突会回滚并抛出。
     return item

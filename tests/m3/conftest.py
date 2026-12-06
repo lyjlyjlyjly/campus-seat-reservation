@@ -58,7 +58,7 @@ def v1_database(tmp_path):
 
 @pytest.fixture
 def database(v1_database, migrations_dir):
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 7
+    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 8
     return v1_database
 
 
@@ -66,7 +66,7 @@ def database(v1_database, migrations_dir):
 def insert_order():
     def insert(connection, **overrides):
         values = {
-            "reporter_id": 1, "room_id": 10, "fault_type": "ELECTRICAL",
+            "reporter_id": 1, "room_id": 10, "seat_id": None, "fault_type": "ELECTRICAL",
             "description": "灯管闪烁", "status": "REPORTED",
             "assigned_to": None, "assigned_by": None,
             "assigned_at": None, "started_at": None,

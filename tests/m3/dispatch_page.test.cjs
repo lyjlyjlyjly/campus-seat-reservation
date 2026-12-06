@@ -54,6 +54,15 @@ test('loading and pending submit disable repeats, success refreshes queue and li
   assert.equal(f.e['submit-assignment'].disabled,true); // 成功后队列为空。
 });
 
+test('dispatch queue and selection identify a specific seat using safe text',async()=>{
+  const seatOrder={...row(),seat_id:101,seat_label:'<b>A-01</b>',seat_location:'北侧第一排'};
+  const f=fixture(async url=>url==='/m3/repairers' ? candidates() : queue([seatOrder]));
+  await f.page.ready;
+  const rowNodes=f.e['dispatch-content'].children[0].children[0].children;
+  assert.equal(rowNodes[0].textContent,'#41 · '+seatOrder.room_name+' · 座位 <b>A-01</b>（北侧第一排）');
+  assert.equal(f.e['dispatch-order'].children[1].textContent,'#41 · '+seatOrder.room_name+' · <b>A-01</b>（北侧第一排）');
+});
+
 test('ASSIGNED queue offers reassignment to another eligible person while IN_REPAIR stays read-only',async()=>{
   let posts=0;
   const seen=[];
