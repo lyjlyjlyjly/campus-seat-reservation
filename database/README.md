@@ -1,6 +1,6 @@
 # 数据库初始化
 
-三组共用 SQLite；G3 汇总迁移与演示种子，业务 schema 须先经过受影响组协调。`V1__init.sql` 包含 G2 的账号、角色、权限、会话、教室申请表，以及 M2 依赖的房间最小字段；`V2__m3_repair_order.sql` 增加工单表和索引；`V3__m3_repair_permissions.sql` 初始化五项 `repair:*` 权限与固定角色映射；`V4__m3_repair_completion.sql` 重建工单表，加入待验收/完成状态及完工、验收、评价列；LOCAL-023 已开放报修人验收/驳回，`DONE` 可达；`V5__m1_reservations.sql` 加入预约、状态历史、开放时段及维修占用表；`V6__m1_room_blocks.sql` 安装 M1 整教室占用表；V7 新增 D-R03 楼宇、院系和座位主数据；V8（PR #55）增加 `repair_order.seat_id` 可空外键和查询索引，历史工单继续表示房间级报修；V9（PR #59）为 `app_user` 增加可空 `department_code` 并建立院系/状态索引；V10（PR #63）登记 M1 权限并默认授予固定 `admin`；V11（PR #66）增加 M3 专用 `repair_order_escalation` 超时记录；V12（LOCAL-051）增加 D-R05 通用操作审计事件表。负责人确认 LOCAL-050 契约已完成协调；G2 审计写入/查询及 G1/G3 业务写入接入仍按责任组后续实施。
+三组共用 SQLite；G3 汇总迁移与演示种子，业务 schema 须由受影响组通过 PR 评审。`V1__init.sql` 包含 G2 的账号、角色、权限、会话、教室申请表，以及 M2 依赖的房间最小字段；`V2__m3_repair_order.sql` 增加工单表和索引；`V3__m3_repair_permissions.sql` 初始化五项 `repair:*` 权限与固定角色映射；`V4__m3_repair_completion.sql` 重建工单表，加入待验收/完成状态及完工、验收、评价列；LOCAL-023 已开放报修人验收/驳回，`DONE` 可达；`V5__m1_reservations.sql` 加入预约、状态历史、开放时段及维修占用表；`V6__m1_room_blocks.sql` 安装 M1 整教室占用表；V7 新增 D-R03 楼宇、院系和座位主数据；V8（PR #55）增加 `repair_order.seat_id` 可空外键和查询索引，历史工单继续表示房间级报修；V9（PR #59）为 `app_user` 增加可空 `department_code` 并建立院系/状态索引；V10（PR #63）登记 M1 权限并默认授予固定 `admin`；V11（PR #66）增加 M3 专用 `repair_order_escalation` 超时记录；V12（LOCAL-051）增加 D-R05 通用操作审计事件表；LOCAL-055 候选 V13 将可空 `seat_id` 和 `M3/REPAIR_ORDER` 来源加入 M1 占用记录，并在数据库层阻止座位与房间不匹配。M1 接收 API 与 M3 HTTP 调用分属后续 G1/G3 PR，尚未交付。
 
 在项目虚拟环境中执行：
 
