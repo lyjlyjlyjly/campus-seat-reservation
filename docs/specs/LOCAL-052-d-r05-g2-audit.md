@@ -43,6 +43,7 @@
 - 全量 `pytest -q`：735 项通过，另有 5 个既有参数化子测试通过。
 - `scripts/check_notes.py`：通过。
 - Python 编译和相对依赖分支的 G2 范围/提交格式门禁通过。
-- `scripts/ci.py` 的 origin/main 累计范围检查、GitHub PR CI 和浏览器验收待 PR #69 合入后执行。
+- PR #69 已合入当前 `origin/main`；项目虚拟环境执行 `scripts/ci.py` 全部通过：Git 范围与提交格式、Note、Python 编译，以及全量行为测试（735 项通过，2 条依赖弃用警告）。
+- 浏览器页面验收未在本地执行，留待 PR 人工审阅。
 
 负责人确认 LOCAL-050 契约已完成协调；本规格不代替 PR 的平台检查或人工验收。
