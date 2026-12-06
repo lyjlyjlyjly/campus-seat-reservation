@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
+from app.d.auth import users
 from app.d.auth.errors import api_error
 from app.d.auth.dependencies import current_user
 from app.d.auth.password import verify_password
@@ -49,6 +50,19 @@ class RolePermissionUpdate(BaseModel):
         return value
 
 
+class UserDepartmentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    department_code: str | None = Field(min_length=1, max_length=64)
+
+    @field_validator("department_code")
+    @classmethod
+    def department_code_has_no_padding(cls, value: str | None) -> str | None:
+        if value is not None and value.strip() != value:
+            raise ValueError("院系代码不能包含首尾空白")
+        return value
+
+
 def admin_user(user: SessionUser = Depends(current_user)) -> SessionUser:
     if "admin" not in user.roles:
         raise api_error(403, "需要管理员角色")
@@ -65,7 +79,12 @@ def _identity(user: SessionUser) -> dict:
         "display_name": user.display_name,
         "roles": list(user.roles),
         "permissions": list(user.permissions),
+        "department_code": user.department_code,
     }
+
+
+def _department_assignment_error(error: users.DepartmentAssignmentError):
+    return api_error(error.status_code, error.message, error.code)
 
 
 @router.post("/auth/login", tags=["认证"])
@@ -110,6 +129,29 @@ def logout(request: Request, response: Response) -> dict:
 @router.get("/auth/me", tags=["认证"])
 def me(user: SessionUser = Depends(current_user)) -> dict:
     return _identity(user)
+
+
+@router.get("/auth/users", tags=["认证与账号"])
+def get_users(request: Request, _user: SessionUser = Depends(admin_user)) -> dict:
+    with connect_database(request.app.state.settings.database_path, read_only=True) as connection:
+        items = users.list_users(connection)
+    return {"items": items, "total": len(items)}
+
+
+@router.put("/auth/users/{user_id}/department", tags=["认证与账号"])
+def put_user_department(
+    user_id: int,
+    payload: UserDepartmentUpdate,
+    request: Request,
+    _user: SessionUser = Depends(admin_user),
+) -> dict:
+    try:
+        with connect_database(request.app.state.settings.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            item = users.assign_department(connection, user_id, payload.department_code)
+        return item
+    except users.DepartmentAssignmentError as error:
+        raise _department_assignment_error(error) from error
 
 
 @router.get("/auth/roles/page", include_in_schema=False)
