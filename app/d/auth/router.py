@@ -143,12 +143,17 @@ def put_user_department(
     user_id: int,
     payload: UserDepartmentUpdate,
     request: Request,
-    _user: SessionUser = Depends(admin_user),
+    user: SessionUser = Depends(admin_user),
 ) -> dict:
     try:
         with connect_database(request.app.state.settings.database_path) as connection:
             connection.execute("BEGIN IMMEDIATE")
-            item = users.assign_department(connection, user_id, payload.department_code)
+            item = users.assign_department(
+                connection,
+                user_id,
+                payload.department_code,
+                actor_user_id=user.id,
+            )
         return item
     except users.DepartmentAssignmentError as error:
         raise _department_assignment_error(error) from error
@@ -177,13 +182,14 @@ def put_role_permissions(
     role_code: str,
     payload: RolePermissionUpdate,
     request: Request,
-    _user: SessionUser = Depends(admin_user),
+    user: SessionUser = Depends(admin_user),
 ) -> dict:
     try:
         return replace_role_permissions(
             request.app.state.settings.database_path,
             role_code,
             payload.permission_codes,
+            actor_user_id=user.id,
         )
     except RolePermissionError as error:
         raise _role_permission_error(error) from error
