@@ -19,9 +19,10 @@ WITHDRAWABLE_STATUSES = ("PENDING_L1", "PENDING_L2")
 STATUS_CANCELLED = "CANCELLED"
 STATUS_APPROVED = "APPROVED"
 STATUS_REJECTED = "REJECTED"
+STATUS_REVOKED = "REVOKED"
 # 占用教室时段的状态；REJECTED/CANCELLED/REVOKED 不占用。
 OCCUPYING_STATUSES = ("PENDING_L1", "PENDING_L2", "APPROVED")
-STATUSES = OCCUPYING_STATUSES + ("REJECTED", "REVOKED", "CANCELLED")
+STATUSES = OCCUPYING_STATUSES + (STATUS_REJECTED, STATUS_REVOKED, STATUS_CANCELLED)
 
 _APPLICATION_SQL = """
     SELECT a.id, a.start_at, a.end_at, a.purpose, a.attendee_count, a.status,
@@ -209,6 +210,75 @@ def decide_application(
             application_id,
         )
     return _serialize(updated)
+
+
+def final_approval_snapshot(database_path, *, application_id: int, approver_id: int) -> Optional[dict]:
+    """读取并校验二级审批调用 M1 前所需数据；不在 HTTP 调用期间持有事务。"""
+    with connect_database(database_path, read_only=True) as connection:
+        row = connection.execute(
+            """SELECT id, applicant_id, room_id, start_at, end_at, status, decided_by
+               FROM room_application WHERE id = ?""",
+            (application_id,),
+        ).fetchone()
+    if row is None:
+        raise ApplicationRejected(404, "not_found", "申请不存在")
+    if row["status"] != STATUS_PENDING_L2:
+        return None
+    if row["applicant_id"] == approver_id:
+        raise ApplicationRejected(409, "conflict", "不能审批自己提交的申请")
+    if row["decided_by"] is None:
+        raise ApplicationRejected(409, "conflict", "缺少一级审批记录，不能进行二级审批")
+    if row["decided_by"] == approver_id:
+        raise ApplicationRejected(409, "conflict", "二级审批必须由另一位审批人处理")
+    return {
+        "id": row["id"],
+        "room_id": row["room_id"],
+        "start_at": row["start_at"],
+        "end_at": row["end_at"],
+    }
+
+
+def revoke_application(database_path, *, application_id: int, approver_id: int) -> dict:
+    """审批人撤销已批准申请；REVOKED 重试不重复修改申请记录。"""
+    with connect_database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT id, status FROM room_application WHERE id = ?", (application_id,)
+        ).fetchone()
+        if row is None:
+            raise ApplicationRejected(404, "not_found", "申请不存在")
+        if row["status"] == STATUS_REVOKED:
+            updated = connection.execute(
+                _APPLICATION_SQL + " WHERE a.id = ?", (application_id,)
+            ).fetchone()
+            return _serialize(updated)
+        if row["status"] != STATUS_APPROVED:
+            raise ApplicationRejected(409, "conflict", "只有已批准申请可以撤销")
+
+        cursor = connection.execute(
+            """UPDATE room_application
+               SET status = ?, decided_by = ?,
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+               WHERE id = ? AND status = ?""",
+            (STATUS_REVOKED, approver_id, application_id, STATUS_APPROVED),
+        )
+        if cursor.rowcount != 1:
+            raise ApplicationRejected(409, "conflict", "申请状态已变化，请刷新后重试")
+        updated = connection.execute(
+            _APPLICATION_SQL + " WHERE a.id = ?", (application_id,)
+        ).fetchone()
+    return _serialize(updated)
+
+
+def list_terminal_application_ids(database_path) -> list[int]:
+    """返回所有不再应占用教室的申请，供超时 CLI 幂等清理遗留 M1 占用。"""
+    with connect_database(database_path, read_only=True) as connection:
+        rows = connection.execute(
+            """SELECT id FROM room_application
+               WHERE status IN (?, ?, ?) ORDER BY id""",
+            (STATUS_REJECTED, STATUS_REVOKED, STATUS_CANCELLED),
+        ).fetchall()
+    return [row["id"] for row in rows]
 
 
 def cancel_application(database_path, *, application_id: int, applicant_id: int) -> dict:
