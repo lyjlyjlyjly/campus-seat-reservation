@@ -46,4 +46,5 @@
 
 - `python -m pytest tests/m3 -q`：484 passed，2 条依赖弃用警告；包含真实 localhost HTTP、重复开始幂等、代理绕过、占用释放失败重试，以及旧工单无占用时对 M1 404 的幂等处理。
 - 首次 `python -m pytest -q`（仅 G3 调用端）：748 passed、1 failed、5 subtests passed。失败原因为 `tests/m1/test_m3_integration.py` 未启动 M1 接收端；G1 单独提交 [LOCAL-059](LOCAL-059-m1-m3-http-test-fixture.md) 后，在组合两组提交的临时测试树中复跑：749 passed、5 subtests passed，2 条依赖弃用警告。
-- 本组件 PR 的远端 CI、跨组评审与真实账号/浏览器人工验收：待完成。
+- PR [#77](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/77) 的提交 `8a92c98` 于 2026-12-06 完成两项 GitHub CI 检查，均通过。
+- G1 对调用契约的跨组评审及真实账号/浏览器人工验收：待完成；本次规格更新推送后，新提交的 CI 也需重新通过。
