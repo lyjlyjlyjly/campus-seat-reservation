@@ -92,6 +92,14 @@
     var note = document.getElementById("apply-feedback");
     var select = document.getElementById("room-select");
     var table = document.querySelector("#mine-table tbody");
+    var duration = form.elements.hours;
+    var submit = form.querySelector('button[type="submit"]');
+    var roomsReady = false;
+    var policyReady = false;
+
+    function syncSubmit() {
+      submit.disabled = !roomsReady || !policyReady;
+    }
 
     request("GET", "/m2/rooms").then(function (payload) {
       payload.items.forEach(function (room) {
@@ -100,8 +108,30 @@
         option.textContent = room.name + "（容量 " + room.capacity + " 人）";
         select.appendChild(option);
       });
+      roomsReady = true;
+      syncSubmit();
     }).catch(function (error) {
       feedback(note, "教室列表加载失败：" + error.message, "bad");
+    });
+
+    request("GET", "/m2/booking-policy").then(function (policy) {
+      var maximum = policy.max_booking_hours;
+      if (!Number.isInteger(maximum) || maximum < 1 || maximum > 4) {
+        throw new Error("预约时长策略响应无效");
+      }
+      var preferred = Number(duration.value) || 2;
+      duration.replaceChildren();
+      for (var hours = 1; hours <= maximum; hours += 1) {
+        var option = document.createElement("option");
+        option.value = String(hours);
+        option.textContent = String(hours);
+        duration.appendChild(option);
+      }
+      duration.value = String(Math.min(preferred, maximum));
+      policyReady = true;
+      syncSubmit();
+    }).catch(function (error) {
+      feedback(note, "预约时长策略加载失败：" + error.message, "bad");
     });
 
     function loadMine() {
@@ -155,6 +185,10 @@
 
     form.addEventListener("submit", function (event) {
       event.preventDefault();
+      if (!roomsReady || !policyReady) {
+        feedback(note, "教室或预约时长策略尚未加载，当前不能提交。", "bad");
+        return;
+      }
       var data = new FormData(form);
       var date = data.get("date");
       var hour = String(data.get("hour")).padStart(2, "0");

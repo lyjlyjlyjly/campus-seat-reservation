@@ -38,6 +38,7 @@ python3 -m venv .venv
 |---|---|---|
 | `CAMPUS_DATABASE_PATH` | `var/campus.sqlite3` | SQLite 文件；相对路径以仓库根解析 |
 | `CAMPUS_VERSION` | `dev` | `/version` 中的 tag 或 commit，便于后续追溯 |
+| `CAMPUS_M2_MAX_BOOKING_HOURS` | `4` | M2 单次申请最长时长；允许 1–4 的整数，非法值会使策略和申请接口返回 503 |
 
 应用读取进程环境变量，不自动加载 `.env`。Windows 可用 `$env:CAMPUS_DATABASE_PATH = 'var/demo.sqlite3'` 设置；切换数据库后应使用相同配置重新初始化和启动。演示种子通过 `python -m app.bootstrap --seed` 显式执行，写入 `database/seed.sql` 中的虚构演示账号与教室（详见 [数据库说明](database/README.md)）。
 
