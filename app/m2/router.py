@@ -1,9 +1,10 @@
 """M2 路由：整教室申请、两级审批与申请人撤销（M2-R01–R05 部分）。
 
 权限口径：提交申请需要 `room:apply`（teacher、org_leader），审批需要 `room:approve`
-（approver、admin）。申请人只能撤销待审申请；M2→M1 座位占用另行协调。
+（approver、admin）。申请人只能撤销待审申请；M2→M1 整教室占用按 LOCAL-062 协调顺序调用。
 """
 
+import sqlite3
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -17,7 +18,7 @@ from app.d.auth.dependencies import current_user, require_permission
 from app.d.auth.errors import api_error
 from app.d.auth.users import SessionUser
 from app.d.audit import list_events
-from app.m2 import applications
+from app.m2 import applications, m1_room_blocks
 from app.m2.times import InvalidBookingConfiguration, InvalidPeriod, max_booking_hours, parse_period
 
 router = APIRouter()
@@ -198,13 +199,52 @@ def cancel_application(
     user: SessionUser = Depends(require_permission(APPLY_PERMISSION)),
 ) -> dict:
     try:
-        return applications.cancel_application(
+        item = applications.cancel_application(
             request.app.state.settings.database_path,
             application_id=application_id,
             applicant_id=user.id,
         )
     except applications.ApplicationRejected as error:
+        if error.code == "conflict" and m1_room_blocks.token_present():
+            current = applications.get_application(
+                request.app.state.settings.database_path, application_id,
+            )
+            if (
+                current is not None
+                and current["applicant"]["id"] == user.id
+                and current["status"] == applications.STATUS_CANCELLED
+            ):
+                _release_m1_hold(request, application_id, retry=True)
         raise _rejected(error) from error
+    if m1_room_blocks.token_present():
+        _release_m1_hold(request, application_id, retry=True)
+    return item
+
+
+@router.post(
+    "/applications/{application_id}/revoke",
+    tags=["M2 教室借用"],
+    summary="撤销已批准申请并恢复 M1 教室时段",
+    description=(
+        "仅 room:approve 权限者可撤销 APPROVED 申请。M2 先记录 REVOKED，再释放 M1 占用；"
+        "若释放失败，重复调用本接口可重试。"
+    ),
+)
+def revoke_application(
+    application_id: int,
+    request: Request,
+    user: SessionUser = Depends(require_permission(APPROVE_PERMISSION)),
+) -> dict:
+    try:
+        item = applications.revoke_application(
+            request.app.state.settings.database_path,
+            application_id=application_id,
+            approver_id=user.id,
+        )
+    except applications.ApplicationRejected as error:
+        raise _rejected(error) from error
+    _release_m1_hold(request, application_id, retry=True)
+    return item
 
 
 @router.post("/applications/{application_id}/approve", tags=["M2 教室借用"])
@@ -232,13 +272,67 @@ def reject_application(
 def _decide(
     request: Request, user: SessionUser, application_id: int, *, approved: bool, note: Optional[str]
 ) -> dict:
+    database_path = request.app.state.settings.database_path
+    snapshot = None
+    if approved:
+        try:
+            snapshot = applications.final_approval_snapshot(
+                database_path, application_id=application_id, approver_id=user.id,
+            )
+        except applications.ApplicationRejected as error:
+            raise _rejected(error) from error
+        if snapshot is not None:
+            try:
+                m1_room_blocks.create_application_hold(
+                    snapshot["id"], snapshot["room_id"], snapshot["start_at"], snapshot["end_at"],
+                )
+            except m1_room_blocks.M1RoomBlockError as error:
+                raise _m1_error(error) from error
+
     try:
-        return applications.decide_application(
-            request.app.state.settings.database_path,
+        item = applications.decide_application(
+            database_path,
             application_id=application_id,
             approver_id=user.id,
             approved=approved,
             note=note,
         )
     except applications.ApplicationRejected as error:
+        if snapshot is not None:
+            current = applications.get_application(database_path, application_id)
+            if current is None or current["status"] != applications.STATUS_APPROVED:
+                _release_m1_hold(request, application_id, retry=False)
+        elif error.code == "conflict":
+            current = applications.get_application(database_path, application_id)
+            if current is not None and current["status"] in {
+                applications.STATUS_REJECTED,
+                applications.STATUS_REVOKED,
+                applications.STATUS_CANCELLED,
+            } and m1_room_blocks.token_present():
+                _release_m1_hold(request, application_id, retry=False)
         raise _rejected(error) from error
+    except sqlite3.Error as error:
+        if snapshot is not None:
+            current = applications.get_application(database_path, application_id)
+            if current is None or current["status"] != applications.STATUS_APPROVED:
+                _release_m1_hold(request, application_id, retry=False)
+        raise api_error(503, "审批状态暂未保存，请刷新申请后重试", "database_busy") from error
+
+    if item["status"] == applications.STATUS_REJECTED and m1_room_blocks.token_present():
+        _release_m1_hold(request, application_id, retry=True)
+    return item
+
+
+def _release_m1_hold(request: Request, application_id: int, *, retry: bool) -> None:
+    try:
+        m1_room_blocks.release_application_hold(application_id)
+    except m1_room_blocks.M1RoomBlockError as error:
+        if retry:
+            message = "M2 状态已保存，但 M1 教室恢复未同步；请修复依赖后重复同一请求重试"
+        else:
+            message = "申请状态已变化且 M1 占用补偿失败；请重试审批请求以完成恢复"
+        raise api_error(503, message, "dependency_unavailable") from error
+
+
+def _m1_error(error: m1_room_blocks.M1RoomBlockError) -> Exception:
+    return api_error(error.status_code, error.message, error.code)

@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.common.db import connect_database
+from app.m2 import m1_room_blocks
 from app.m2.times import LOCAL_ZONE
 
 ACCOUNTS = {
@@ -207,7 +208,9 @@ def test_m2_r03_only_approver_can_decide(seeded_client: TestClient, login):
     assert forbidden.json()["error"] == "forbidden"
 
 
-def test_m2_r03_approval_requires_two_distinct_approvers(seeded_client: TestClient, login):
+def test_m2_r03_approval_requires_two_distinct_approvers(
+    seeded_client: TestClient, login, monkeypatch,
+):
     teacher = _as(seeded_client, login, "teacher")
     room = _rooms(teacher)[0]
     application_id = teacher.post("/m2/applications", json=_body(room["id"])).json()["id"]
@@ -234,6 +237,8 @@ def test_m2_r03_approval_requires_two_distinct_approvers(seeded_client: TestClie
     )
     assert same_approver_reject.status_code == 409
 
+    # 此状态流转用例隔离 M1 HTTP 边界；真实调用由 test_m1_room_block_integration 覆盖。
+    monkeypatch.setattr(m1_room_blocks, "create_application_hold", lambda *args: {})
     admin = _as(seeded_client, login, "admin")
     second_approval = admin.post(
         f"/m2/applications/{application_id}/approve", json={"note": "复核通过"}

@@ -58,6 +58,15 @@ def test_m2_r03_pending_endpoint_documents_both_stages(seeded_client: TestClient
     assert operation["summary"] == "列出一级和二级待审批申请"
 
 
+def test_m2_r06_revoke_endpoint_documents_permission_and_retry(seeded_client: TestClient):
+    response = seeded_client.get("/openapi.json")
+    assert response.status_code == 200
+    operation = response.json()["paths"]["/m2/applications/{application_id}/revoke"]["post"]
+    assert operation["summary"] == "撤销已批准申请并恢复 M1 教室时段"
+    assert "room:approve" in operation["description"]
+    assert "重复调用本接口可重试" in operation["description"]
+
+
 def test_login_page_lists_only_fictional_demo_accounts(seeded_client: TestClient):
     body = seeded_client.get("/m2/login").text
     for username in ("teacher01", "leader01", "approver01", "student01"):

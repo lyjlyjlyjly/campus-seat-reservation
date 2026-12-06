@@ -6,7 +6,7 @@ import os
 import sqlite3
 
 from app.common.config import get_settings
-from app.m2 import expiration
+from app.m2 import applications, expiration, m1_room_blocks
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,6 +30,18 @@ def main(argv: list[str] | None = None) -> int:
         )
     except (sqlite3.Error, ValueError):
         parser.exit(1, "处理超时申请失败，请检查时限配置、数据库和迁移状态。\n")
+
+    if m1_room_blocks.token_present():
+        try:
+            for application_id in applications.list_terminal_application_ids(
+                get_settings().database_path,
+            ):
+                m1_room_blocks.release_application_hold(application_id)
+        except (sqlite3.Error, m1_room_blocks.M1RoomBlockError):
+            parser.exit(
+                1,
+                "申请状态已处理，但 M1 教室恢复未同步；修复依赖后重试本命令。\n",
+            )
 
     print(f"已撤销 {count} 条超时申请")
     return 0
