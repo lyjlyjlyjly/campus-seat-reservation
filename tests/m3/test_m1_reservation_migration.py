@@ -196,7 +196,7 @@ def test_m1_r03_v5_foreign_keys_and_checks_reject_invalid_rows(tmp_path):
             for row in connection.execute("PRAGMA foreign_key_list(m1_maintenance_hold)")
         }
         assert reservation_fks == {"user_id"}
-        assert hold_fks == {"room_id"}
+        assert hold_fks == {"room_id", "seat_id"}
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
         assert connection.execute("SELECT COUNT(*) FROM reservation").fetchone()[0] == 1
         assert connection.execute("SELECT COUNT(*) FROM reservation_status_history").fetchone()[0] == 0

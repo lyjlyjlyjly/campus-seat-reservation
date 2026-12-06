@@ -43,7 +43,14 @@ def test_m3_r06_v13_upgrade_preserves_v12_blocks_and_audit_events(
             "SELECT * FROM operation_audit_event"
         ).fetchone())
 
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 13
+    v13_migrations = tmp_path / "v13_migrations"
+    v13_migrations.mkdir()
+    for migration in migrations_dir.glob("V*.sql"):
+        version = int(migration.name.split("__", 1)[0][1:])
+        if version <= 13:
+            shutil.copyfile(migration, v13_migrations / migration.name)
+
+    assert initialize_database(v1_database, migrations_dir=v13_migrations) == 13
     with connect_database(v1_database) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
         migrated_block = connection.execute(
@@ -94,7 +101,7 @@ def test_m3_r06_v13_upgrade_preserves_v12_blocks_and_audit_events(
             "SELECT COUNT(*) FROM m1_room_block"
         ).fetchone()[0]
 
-    assert initialize_database(v1_database, migrations_dir=migrations_dir) == 13
+    assert initialize_database(v1_database, migrations_dir=v13_migrations) == 13
     with connect_database(v1_database, read_only=True) as connection:
         assert connection.execute(
             "SELECT COUNT(*) FROM m1_room_block"
@@ -104,10 +111,16 @@ def test_m3_r06_v13_upgrade_preserves_v12_blocks_and_audit_events(
         ).fetchone()[0] == 1
 
 
-def test_m3_r06_v13_empty_database_creates_seat_hold_constraints(tmp_path):
+def test_m3_r06_v13_empty_database_creates_seat_hold_constraints(tmp_path, migrations_dir):
     database = tmp_path / "empty.sqlite3"
+    v13_migrations = tmp_path / "v13_migrations"
+    v13_migrations.mkdir()
+    for migration in migrations_dir.glob("V*.sql"):
+        version = int(migration.name.split("__", 1)[0][1:])
+        if version <= 13:
+            shutil.copyfile(migration, v13_migrations / migration.name)
 
-    assert initialize_database(database) == 13
+    assert initialize_database(database, migrations_dir=v13_migrations) == 13
     with connect_database(database, read_only=True) as connection:
         columns = {
             row[1]: row for row in connection.execute("PRAGMA table_info(m1_room_block)")
@@ -119,4 +132,4 @@ def test_m3_r06_v13_empty_database_creates_seat_hold_constraints(tmp_path):
         ).fetchone()[0] == 0
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 
-    assert initialize_database(database) == 13
+    assert initialize_database(database, migrations_dir=v13_migrations) == 13
