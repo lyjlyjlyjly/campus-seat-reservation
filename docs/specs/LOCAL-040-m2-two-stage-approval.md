@@ -53,6 +53,6 @@
 
 - `python -m pytest tests/m2 -q`：46 passed，1 条现有 Starlette/httpx 弃用警告。
 - `node --check web/assets/m2.js`、`git diff --check`：通过。
-- `python scripts/ci.py`：完整检查将在提交后执行。
+- `python scripts/ci.py`：Git 范围、Note、Python 编译检查通过；703 passed，1 条现有 Starlette/httpx 弃用警告。
 - 本组件不更改 D-R05 审计范围；在审计组件合入前，`decided_by` 和 `decision_note` 仅代表最后阶段，不能查询完整的逐级历史。
-- 演示账号和浏览器人工验收仍需在 PR CI 之外完成。
+- PR 当前待人工评审；演示账号和浏览器实点仍需在 PR CI 之外完成。
