@@ -46,4 +46,5 @@
 
 - `python -m pytest tests/m3/test_schema.py tests/m3/test_m1_reservation_migration.py tests/d/spaces/test_d_r03.py tests/test_bootstrap.py -q`：120 passed，2 条现有依赖弃用警告。
 - `python -m pytest tests/d/spaces -q`：7 passed，2 条现有依赖弃用警告。
-- 全仓 CI、PR CI、跨组评审、真实主机部署和人工验收：待完成；不得将未完成项标成完成。
+- `python scripts/ci.py`：通过责任组/Conventional Commits、Notes、Python 编译及全仓行为测试；715 passed，耗时 162.55 秒，保留 2 条现有依赖弃用警告。
+- GitHub PR CI、跨组评审、真实主机部署和人工验收：待完成；不得将未完成项标成完成。
