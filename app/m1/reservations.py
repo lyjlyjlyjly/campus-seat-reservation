@@ -104,10 +104,10 @@ def search(db: Connection, spaces: Spaces, room_id: int,
     ]
 
 
-def book(db: Connection, spaces: Spaces, user_id: int, seat_id: int,
-         start: datetime, end: datetime,
-         department_code: str | None = None) -> dict:
-    db.execute("BEGIN IMMEDIATE")
+def _create_booking(
+    db: Connection, spaces: Spaces, user_id: int, seat_id: int,
+    start: datetime, end: datetime, department_code: str | None,
+) -> dict:
     start, end = interval(start, end)
     if (
         not seat_accessible(db, spaces, seat_id, department_code)
@@ -132,6 +132,30 @@ def book(db: Connection, spaces: Spaces, user_id: int, seat_id: int,
         (reservation_id,),
     )
     return detail(db, user_id, reservation_id)
+
+
+def book(db: Connection, spaces: Spaces, user_id: int, seat_id: int,
+         start: datetime, end: datetime,
+         department_code: str | None = None) -> dict:
+    db.execute("BEGIN IMMEDIATE")
+    return _create_booking(db, spaces, user_id, seat_id, start, end, department_code)
+
+
+def rebook(
+    db: Connection, spaces: Spaces, user_id: int, reservation_id: int,
+    start: datetime, end: datetime, department_code: str | None = None,
+) -> dict:
+    """从本人已开始或已结束的预约重新预约同一座位。"""
+    db.execute("BEGIN IMMEDIATE")
+    original = detail(db, user_id, reservation_id)
+    if (
+        original["status"] == "BOOKED"
+        and original["start_at"] > utc_text(datetime.now(timezone.utc))
+    ):
+        raise ReservationError(409, "尚未开始的预约不能作为历史记录再约")
+    return _create_booking(
+        db, spaces, user_id, original["seat_id"], start, end, department_code,
+    )
 
 
 def list_owned(db: Connection, user_id: int) -> list[dict]:

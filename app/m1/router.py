@@ -44,6 +44,12 @@ class Booking(BaseModel):
     end_at: datetime
 
 
+class Rebook(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start_at: datetime
+    end_at: datetime
+
+
 class OpeningHours(BaseModel):
     model_config = ConfigDict(extra="forbid")
     open_hour: int = Field(strict=True, ge=0, le=23)
@@ -197,6 +203,20 @@ def create_reservation(
     return run(
         request, reservations.book, adapter, user_id,
         booking.seat_id, booking.start_at, booking.end_at,
+        None if user is None else user.department_code,
+    )
+
+
+@router.post("/reservations/{reservation_id}/rebook", status_code=201)
+def rebook_reservation(
+    request: Request, reservation_id: int, payload: Rebook,
+    user_id: int = Depends(current_user_id),
+    adapter: reservations.Spaces = Depends(spaces),
+    user=Depends(optional_current_user),
+):
+    return run(
+        request, reservations.rebook, adapter, user_id, reservation_id,
+        payload.start_at, payload.end_at,
         None if user is None else user.department_code,
     )
 
