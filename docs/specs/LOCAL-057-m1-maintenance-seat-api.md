@@ -44,4 +44,8 @@
 
 ## 验证记录
 
-实施后填写实际运行的命令、结果、CI 与 PR 状态；未运行的项目明确标注原因。
+- `.venv/Scripts/python.exe -m pytest tests/m1/test_maintenance.py tests/m1/test_attendance.py -q`：12 passed。
+- `.venv/Scripts/python.exe scripts/check_notes.py`、`git diff --check`、Python 编译：通过。
+- `.venv/Scripts/python.exe scripts/ci.py`：748 passed，191.94 秒；Git 范围/提交格式、Note 检查和编译均通过。FastAPI/Starlette 依赖有 2 条既有弃用提示。
+- `node --check web/assets/m1/operations.js`：通过；PR 远端检查待推送后核实。
+- 真实账号与浏览器人工验收：未执行；需在集成环境配置独立的 `CAMPUS_M1_MAINTENANCE_TOKEN` 后验收。
