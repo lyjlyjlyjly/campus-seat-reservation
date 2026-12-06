@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>超时升级记录 · 校园资源服务平台</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/m3/orders.css">
+  <script src="/assets/m3/time.js" defer></script>
+  <script src="/assets/m3/escalations.js" defer></script>
+</head>
+<body>
+  <main id="escalations-page" class="page m3-orders" data-login-available="{{LOGIN_AVAILABLE}}">
+    <nav aria-label="报修导航"><a href="/m3/report">新建报修</a><a href="/m3/my-orders">我的工单</a><a href="/m3/dispatch">管理派单</a></nav>
+    <p class="eyebrow">M3 · 物业报修</p>
+    <h1>超时升级记录</h1>
+    <p class="intro">仅记录派单和维修阶段的超时事件，不会自动重新派单或发送通知。</p>
+    <p id="escalations-message" class="orders-message" role="status" aria-live="polite">正在读取升级记录…</p>
+    <a id="escalations-login" href="/m2/login" hidden>前往登录</a>
+    <section class="module" aria-labelledby="escalations-title">
+      <h2 id="escalations-title">管理记录</h2>
+      <label for="escalations-stage">超时阶段</label>
+      <select id="escalations-stage">
+        <option value="">全部阶段</option>
+        <option value="ASSIGNMENT_TIMEOUT">派单超时</option>
+        <option value="REPAIR_TIMEOUT">维修超时</option>
+      </select>
+      <button id="reload-escalations" type="button">刷新</button>
+      <div id="escalations-content" aria-live="polite"></div>
+      <button id="more-escalations" type="button" hidden>加载更多</button>
+    </section>
+    <footer><p>时间以北京时间显示；详情链接仍执行原有工单权限检查。</p></footer>
+  </main>
+</body>
+</html>

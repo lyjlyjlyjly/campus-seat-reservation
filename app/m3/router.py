@@ -38,6 +38,11 @@ def dispatch_page(request: Request) -> HTMLResponse:
     return _page(request, "dispatch.html")
 
 
+@router.get("/escalations", include_in_schema=False, response_class=HTMLResponse)
+def escalation_page(request: Request) -> HTMLResponse:
+    return _page(request, "escalations.html")
+
+
 @router.get("/orders/{order_id}", include_in_schema=False, response_class=HTMLResponse)
 def order_page(order_id: str, request: Request) -> HTMLResponse:
     parse_order_id(order_id)  # 模板只允许十进制数字，不填入任意路径内容或工单资料。
@@ -93,6 +98,38 @@ def assigned_work_orders(request: Request, status: str | None = None, reporter_i
     if set(request.query_params) - {"status"} or len(request.query_params.getlist("status")) > 1:
         raise ReportError(422, "invalid_request", "本人受理列表仅接受一个可选 status，身份由服务端确定")
     return service.assigned_orders(request.app.state.settings.database_path, reporter_id, status)
+
+
+@router.get("/work-orders/escalations")
+def escalation_events(request: Request, reporter_id: int = Depends(authenticated_reporter)) -> dict:
+    params = request.query_params
+    allowed = {"stage", "limit", "before_id"}
+    if set(params.keys()) - allowed or any(len(params.getlist(key)) > 1 for key in allowed):
+        raise ReportError(422, "invalid_request", "事件查询仅接受单个 stage、limit 和 before_id")
+
+    stage = params.get("stage")
+    if stage not in (None, "ASSIGNMENT_TIMEOUT", "REPAIR_TIMEOUT"):
+        raise ReportError(422, "invalid_request", "stage 仅允许 ASSIGNMENT_TIMEOUT 或 REPAIR_TIMEOUT")
+
+    def positive_integer(name: str, default: int | None) -> int | None:
+        raw = params.get(name)
+        if raw is None:
+            return default
+        if not raw.isascii() or not raw.isdecimal() or len(raw) > 19:
+            raise ReportError(422, "invalid_request", f"{name} 必须是正整数")
+        value = int(raw)
+        if value <= 0 or value > 9223372036854775807:
+            raise ReportError(422, "invalid_request", f"{name} 超出允许范围")
+        return value
+
+    limit = positive_integer("limit", 100)
+    before_id = positive_integer("before_id", None)
+    if limit is None or limit > 200:
+        raise ReportError(422, "invalid_request", "limit 必须在 1 到 200 之间")
+    return service.list_escalations(
+        request.app.state.settings.database_path, reporter_id,
+        stage=stage, before_id=before_id, limit=limit,
+    )
 
 
 @router.post("/work-orders/{order_id}/start")

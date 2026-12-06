@@ -1,0 +1,11 @@
+[Unit]
+Description=Run campus seat M3 repair timeout escalation periodically
+
+[Timer]
+# The interval controls scan frequency; per-stage timeout hours remain configurable.
+OnBootSec=2min
+OnUnitActiveSec=5min
+Unit=campus-seat-m3-escalation.service
+
+[Install]
+WantedBy=timers.target
