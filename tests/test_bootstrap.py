@@ -47,7 +47,7 @@ def test_local_043_m1_role_permission_migration_preserves_existing_rbac_and_is_i
     baseline_migrations.mkdir()
     for migration in migrations_dir.glob("V*.sql"):
         version = int(migration.name.split("__", 1)[0][1:])
-        if version < 10:
+        if version < 11:
             shutil.copy2(migration, baseline_migrations / migration.name)
 
     initialize_database(database, migrations_dir=baseline_migrations)
