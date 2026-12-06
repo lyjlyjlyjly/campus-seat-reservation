@@ -2,6 +2,7 @@
 
 from sqlite3 import Connection
 
+from app.d.audit import record_event
 from app.m1.reservations import ReservationError, Spaces, require_room_accessible
 
 
@@ -50,7 +51,8 @@ def list_opening_hours(db: Connection, room_id: int) -> list[dict]:
 
 
 def set_opening_hours(
-    db: Connection, room_id: int, weekday: int, open_hour: int, close_hour: int,
+    db: Connection, actor_user_id: int, room_id: int, weekday: int,
+    open_hour: int, close_hour: int,
 ) -> dict:
     if close_hour < open_hour:
         raise ReservationError(422, "结束时间不能早于开始时间")
@@ -62,13 +64,17 @@ def set_opening_hours(
            SET open_hour = excluded.open_hour, close_hour = excluded.close_hour""",
         (room_id, weekday, open_hour, close_hour),
     )
+    record_event(db, actor_user_id, "m1.opening_hours.set", "room", room_id)
     return {"weekday": weekday, "open_hour": open_hour, "close_hour": close_hour}
 
 
-def clear_opening_hours(db: Connection, room_id: int, weekday: int) -> None:
+def clear_opening_hours(
+    db: Connection, actor_user_id: int, room_id: int, weekday: int,
+) -> None:
     db.execute("BEGIN IMMEDIATE")
     room_detail(db, room_id)
     db.execute(
         "DELETE FROM m1_room_opening_hours WHERE room_id = ? AND weekday = ?",
         (room_id, weekday),
     )
+    record_event(db, actor_user_id, "m1.opening_hours.cleared", "room", room_id)

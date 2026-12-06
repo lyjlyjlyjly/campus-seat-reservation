@@ -295,16 +295,25 @@ def get_opening_hours(request: Request, room_id: RoomId):
 
 
 @router.put("/operations/rooms/{room_id}/opening-hours/{weekday}", dependencies=[Depends(require_opening_hours_permission)])
-def set_opening_hours(request: Request, room_id: RoomId, weekday: Weekday, payload: OpeningHours):
-    return run(request, rooms.set_opening_hours, room_id, weekday, payload.open_hour, payload.close_hour)
+def set_opening_hours(
+    request: Request, room_id: RoomId, weekday: Weekday, payload: OpeningHours,
+    user_id: int = Depends(current_user_id),
+):
+    return run(
+        request, rooms.set_opening_hours, user_id, room_id, weekday,
+        payload.open_hour, payload.close_hour,
+    )
 
 
 @router.delete(
     "/operations/rooms/{room_id}/opening-hours/{weekday}",
     dependencies=[Depends(require_opening_hours_permission)], status_code=204, response_class=Response,
 )
-def clear_opening_hours(request: Request, room_id: RoomId, weekday: Weekday):
-    run(request, rooms.clear_opening_hours, room_id, weekday)
+def clear_opening_hours(
+    request: Request, room_id: RoomId, weekday: Weekday,
+    user_id: int = Depends(current_user_id),
+):
+    run(request, rooms.clear_opening_hours, user_id, room_id, weekday)
     return Response(status_code=204)
 
 
