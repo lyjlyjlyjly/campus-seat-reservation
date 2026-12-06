@@ -62,7 +62,7 @@ main 已包含共享 V1 schema、G2 登录会话与 M2 申请审批、M3 工单�
 | D-R02 | G2：RBAC | Given 固定角色及权限种子，When 访问受限操作，Then 按当前授权允许/拒绝；管理员调整映射后后续请求立即采用新权限。 | V1 固定角色与 room:* 种子、PR #28 运行时认证及 V3 的五项 `repair:*` 权限已合入；LOCAL-037 已实现非 admin 角色权限映射管理并通过本地验证，远端 PR CI 与 G2/另一组评审待完成 | [数据库 PR #11](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/11)；运行时认证见 [LOCAL-012](specs/LOCAL-012-g2-integration.md)；M3 权限接入见 [LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)；[LOCAL-037](specs/LOCAL-037-dynamic-role-permissions.md) |
 | D-R03 | G3：空间主数据 | Given 空业务库，When 初始化及种子各执行两次，Then 虚构楼宇、房间、座位和用户存在且不重复、外键有效。 | V7 主数据与 PR #54 应用接入已合入；PR #59 增加 V9 可选用户院系字段及院系可见范围 adapter；G2 会话字段与 M1 消费逻辑分别见 PR #61 和 LOCAL-042 | [LOCAL-033](specs/LOCAL-033-d-r03-space-master-data.md)、[V7 迁移](../database/migrations/V7__d_spaces.sql)、[LOCAL-028 契约](specs/LOCAL-028-d-spaces-m1-adapter-contract.md)、[院系访问规格](specs/LOCAL-038-m1-department-visibility.md) |
 | D-R04 | G3 约定、三组页面采用：即时提示 | Given 当前操作成功或失败，When 页面收到结果，Then 显示对应提示；不创建异步通知。 | M3 页面反馈随各批次整合；浏览器验收与三组采用待完成 | [M3 交接](m3/INTEGRATION.md)；原日期的 Node/HTTP 记录不替代本轮真实浏览器验收，与课程通知要求的差异仍待确认 |
-| D-R05 | G2：操作审计 | Given 关键管理操作，When 操作完成，Then 记录操作者、时间、对象和动作，不写入密码或会话明文。 | 延期 R1 | — |
+| D-R05 | G2：操作审计 | Given 关键管理操作，When 操作完成，Then 记录操作者、时间、对象和动作，不写入密码或会话明文。 | 尚未实现；LOCAL-050 提出关键管理操作的共享事件表、同事务写入和管理员查询契约，等待受影响组评审。后续 schema 与各组调用按责任组拆分 PR | [LOCAL-050 契约提案](specs/LOCAL-050-d-r05-audit-contract.md) |
 
 ## 附加项与工程交付
 
