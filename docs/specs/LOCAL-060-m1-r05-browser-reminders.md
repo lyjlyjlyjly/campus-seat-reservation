@@ -31,5 +31,5 @@
 - `node --test tests/m1/booking_page.test.cjs`：3 passed。
 - `python -m pytest tests/m1 -q`：51 passed、5 subtests passed；有 2 条既有依赖弃用警告。
 - `python scripts/check_notes.py`：通过；`git diff --check`：通过。
-- `python scripts/ci.py`：提交后运行，以便范围门禁检查分支提交。
+- `python scripts/ci.py`：749 passed，所有检查通过；有 2 条依赖弃用警告。
 - 真实浏览器权限和桌面提示验收：待人工执行。
