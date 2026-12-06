@@ -312,10 +312,11 @@ def _decide(
                 _release_m1_hold(request, application_id, retry=False)
         raise _rejected(error) from error
     except sqlite3.Error as error:
-        if snapshot is not None:
-            current = applications.get_application(database_path, application_id)
-            if current is None or current["status"] != applications.STATUS_APPROVED:
-                _release_m1_hold(request, application_id, retry=False)
+        if snapshot is None:
+            raise
+        current = applications.get_application(database_path, application_id)
+        if current is None or current["status"] != applications.STATUS_APPROVED:
+            _release_m1_hold(request, application_id, retry=False)
         raise api_error(503, "审批状态暂未保存，请刷新申请后重试", "database_busy") from error
 
     if item["status"] == applications.STATUS_REJECTED and m1_room_blocks.token_present():

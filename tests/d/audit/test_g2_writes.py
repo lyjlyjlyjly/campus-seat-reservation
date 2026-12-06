@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.common.db import connect_database
 from app.main import create_app
+from app.m2 import m1_room_blocks
 from app.m2.times import LOCAL_ZONE
 
 
@@ -43,8 +44,10 @@ def _event_rows(database_path):
 
 
 def test_d_r05_g2_successful_management_actions_are_audited_and_rejections_are_not(
-    seeded_client, seeded_settings, login
+    seeded_client, seeded_settings, login, monkeypatch
 ):
+    # 本用例验证 M2 审计事务；M1 HTTP 边界由 M2-R06 集成测试独立覆盖。
+    monkeypatch.setattr(m1_room_blocks, "create_application_hold", lambda *args: {})
     client = login("admin01", "Admin#2026")
     admin_id = next(
         row[0]
