@@ -48,3 +48,8 @@
 - `python -m pytest tests/d/spaces -q`：7 passed，2 条现有依赖弃用警告。
 - `python scripts/ci.py`：通过责任组/Conventional Commits、Notes、Python 编译及全仓行为测试；715 passed，耗时 162.55 秒，保留 2 条现有依赖弃用警告。
 - GitHub PR CI、跨组评审、真实主机部署和人工验收：待完成；不得将未完成项标成完成。
+
+### 合入后状态（2026-12-06）
+
+- PR #66 已合入 `main`，两项 GitHub CI 检查通过；读取到的 PR review 列表为空，因此独立跨组 schema review 仍未记录。
+- 扫描、管理员查询、CLI 与 systemd timer 模板由后续任务 [LOCAL-049](LOCAL-049-m3-timeout-escalation-processing.md) 实现，不属于本规格的 V11 schema PR。

@@ -245,3 +245,84 @@ def reassign_assigned_order(
            WHERE id=? AND status='ASSIGNED' AND assigned_to=? AND assigned_to<>?""",
         (assigned_to, assigned_by, timestamp, timestamp, order_id, current_assignee_id, assigned_to),
     ).rowcount
+
+
+def find_escalation_candidates(
+    connection: sqlite3.Connection, *, stage: str, cutoff_at: str, now_at: str,
+) -> list[dict]:
+    """读取尚无事件、且当前仍超时或在阶段结束前已超时的工单。"""
+    if stage == "ASSIGNMENT_TIMEOUT":
+        query = """SELECT o.id, o.created_at AS stage_started_at,
+                          CASE WHEN o.status = 'REPORTED' THEN NULL ELSE o.assigned_at END AS stage_ended_at
+                   FROM repair_order AS o
+                   WHERE o.created_at <= ?
+                     AND (
+                         o.status = 'REPORTED'
+                         OR (o.status IN ('ASSIGNED', 'IN_REPAIR', 'PENDING_ACCEPTANCE', 'DONE')
+                             AND o.assigned_at <= ?)
+                     )
+                     AND NOT EXISTS (
+                         SELECT 1 FROM repair_order_escalation AS e
+                         WHERE e.repair_order_id = o.id AND e.stage = ?
+                     )
+                   ORDER BY o.id"""
+        parameters = (cutoff_at, now_at, stage)
+    elif stage == "REPAIR_TIMEOUT":
+        query = """SELECT o.id, o.started_at AS stage_started_at,
+                          CASE WHEN o.status = 'IN_REPAIR' THEN NULL ELSE o.completed_at END AS stage_ended_at
+                   FROM repair_order AS o
+                   WHERE o.started_at <= ?
+                     AND (
+                         o.status = 'IN_REPAIR'
+                         OR (o.status IN ('PENDING_ACCEPTANCE', 'DONE')
+                             AND o.completed_at <= ?)
+                     )
+                     AND NOT EXISTS (
+                         SELECT 1 FROM repair_order_escalation AS e
+                         WHERE e.repair_order_id = o.id AND e.stage = ?
+                     )
+                   ORDER BY o.id"""
+        parameters = (cutoff_at, now_at, stage)
+    else:
+        raise ValueError("未知 M3 超时阶段")
+    rows = connection.execute(query, parameters)
+    return [dict(row) for row in rows]
+
+
+def insert_escalation_event(
+    connection: sqlite3.Connection, *, order_id: int, stage: str, threshold_hours: int,
+    stage_started_at: str, deadline_at: str, escalated_at: str,
+) -> int:
+    """唯一约束兜底去重；不触碰 repair_order。"""
+    return connection.execute(
+        """INSERT INTO repair_order_escalation (
+               repair_order_id, stage, threshold_hours, stage_started_at, deadline_at, escalated_at
+           ) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (repair_order_id, stage) DO NOTHING""",
+        (order_id, stage, threshold_hours, stage_started_at, deadline_at, escalated_at),
+    ).rowcount
+
+
+def list_escalation_events(
+    connection: sqlite3.Connection, *, stage: str | None, before_id: int | None, limit: int,
+) -> list[dict]:
+    """管理列表仅返回事件摘要，不包含报修描述或个人信息。"""
+    conditions = []
+    parameters: list[object] = []
+    if stage is not None:
+        conditions.append("e.stage = ?")
+        parameters.append(stage)
+    if before_id is not None:
+        conditions.append("e.id < ?")
+        parameters.append(before_id)
+    where = " WHERE " + " AND ".join(conditions) if conditions else ""
+    parameters.append(limit)
+    rows = connection.execute(
+        """SELECT e.id, e.repair_order_id, e.stage, e.threshold_hours,
+                  e.stage_started_at, e.deadline_at, e.escalated_at, o.status
+           FROM repair_order_escalation AS e
+           JOIN repair_order AS o ON o.id = e.repair_order_id"""
+        + where + " ORDER BY e.id DESC LIMIT ?",
+        parameters,
+    )
+    return [dict(row) for row in rows]

@@ -14,6 +14,7 @@ from app.m3.repository import (
     accept_pending_order, assign_reported_order, complete_in_repair_order,
     eligible_repairers, find_reporter_target, find_visible_order, insert_repair_order,
     list_dispatch_orders, list_owned_orders, list_assigned_orders, find_start_target,
+    list_escalation_events,
     reassign_assigned_order, reject_pending_order, start_assigned_order,
 )
 
@@ -23,13 +24,20 @@ def _database_ready(database_path: Path) -> None:
         raise ReportError(503, "storage_unavailable", "报修数据库尚未准备完成，当前暂不可提交")
 
 
-def _schema_ready(connection: sqlite3.Connection, *, assignment: bool = False) -> None:
+def _schema_ready(
+    connection: sqlite3.Connection, *, assignment: bool = False, escalation: bool = False,
+) -> None:
     required = {"app_user", "user_role", "role_permission", "permission", "room", "repair_order", "seat"}
     if assignment:
         required.add("role")
+    if escalation:
+        required.add("repair_order_escalation")
     tables = {row["name"] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     if not required <= tables:
-        raise ReportError(503, "schema_unavailable", "报修所需迁移尚未接入，当前暂不可提交")
+        message = "超时升级所需迁移尚未接入，当前暂不可查询" if escalation else "报修所需迁移尚未接入，当前暂不可提交"
+        raise ReportError(503, "schema_unavailable", message)
+    if escalation and connection.execute("PRAGMA user_version").fetchone()[0] < 11:
+        raise ReportError(503, "schema_unavailable", "超时升级所需 V11 迁移尚未接入，当前暂不可查询")
     repair_columns = {
         row["name"] for row in connection.execute("PRAGMA table_info(repair_order)")
     }
@@ -337,6 +345,27 @@ def dispatch_queue(database_path: Path, user_id: int, status: str) -> dict:
             raise ReportError(422, "invalid_request", "status 仅允许 REPORTED、ASSIGNED 或 IN_REPAIR")
         items = list_dispatch_orders(connection, status)
         return {"items": items, "total": len(items)}
+
+
+def list_escalations(
+    database_path: Path, user_id: int, *, stage: str | None, before_id: int | None, limit: int,
+) -> dict:
+    _database_ready(database_path)
+    if not 1 <= limit <= 200 or (before_id is not None and not 1 <= before_id <= 9223372036854775807):
+        raise ReportError(422, "invalid_request", "limit 或 before_id 超出允许范围")
+    if stage not in (None, "ASSIGNMENT_TIMEOUT", "REPAIR_TIMEOUT"):
+        raise ReportError(422, "invalid_request", "stage 仅允许 ASSIGNMENT_TIMEOUT 或 REPAIR_TIMEOUT")
+    with connect_database(database_path, read_only=True) as connection:
+        connection.execute("BEGIN")
+        _schema_ready(connection, escalation=True)
+        _require_dispatcher(connection, user_id)
+        rows = list_escalation_events(
+            connection, stage=stage, before_id=before_id, limit=limit + 1,
+        )
+        has_more = len(rows) > limit
+        items = rows[:limit]
+        next_before_id = items[-1]["id"] if has_more and items else None
+        return {"items": items, "next_before_id": next_before_id}
 
 
 def list_repairers(database_path: Path, user_id: int) -> dict:

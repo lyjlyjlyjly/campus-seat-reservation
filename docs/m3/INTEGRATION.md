@@ -23,10 +23,18 @@ LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线�
 ## 当前能力与边界
 
 - **M3 已发布模块代码覆盖房间创建、本人查询、手动派单、本人受理、开始维修、提交完工、报修人验收/驳回评价及正式工单迁移；LOCAL-018 增加维修开始前重新指派，LOCAL-022 增加维修中→待验收，LOCAL-023 增加待验收→完成/维修中。** 模块代码合入和 CI 成功不等于真实账号流程、浏览器或公共契约已验收。
-- 完整迁移链当前候选目标为 `schema_version=11`：V1–V8 创建账号、权限、工单、M1 预约与 D-R03 主数据，V9 增加账号院系范围，V10 登记 M1 权限，LOCAL-047 候选 V11 为每张工单的派单和维修阶段新增唯一升级审计事件。V11 尚待 PR 合入及跨组 schema 评审；运行扫描、管理端查询和调度 CLI 由后续独立 M3 PR 实现。迁移测试使用完整迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
+- 完整迁移链当前版本为 `schema_version=11`：V1–V8 创建账号、权限、工单、M1 预约与 D-R03 主数据，V9 增加账号院系范围，V10 登记 M1 权限，LOCAL-047 的 V11 为每张工单的派单和维修阶段新增唯一升级审计事件表，已随 PR #66 合入。PR #66 的 review 列表为空，独立跨组 schema review 尚未记录。LOCAL-049 的扫描、受限管理端查询、幂等 CLI 与 systemd timer 模板已提交 PR [#67](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/67)，实现提交 head `e015460` 的两项 GitHub CI 检查通过，人工审阅待完成；迁移测试使用完整迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
 - G2 的 `current_user`、会话路由及登录页面已随 PR #28 合入；V3 已提供正式 repair 权限映射，真实账号端到端验收仍待完成。
 - 状态规则与报修文本规范化已分别随 PR #29、#30 接入派单/开始维修和报修模型；相关模块验证记录见 [LOCAL-014](../specs/LOCAL-014-m3-state-rule-integration.md) 与 [LOCAL-015](../specs/LOCAL-015-m3-report-text-normalizer.md)。
-- 维修中工单可由实际受理人提交为待验收（LOCAL-022）；报修人可验收通过（可选 1–5 星评价）或驳回返修（LOCAL-023），`DONE` 已可达。座位报修由 LOCAL-035 在候选分支实现；超时升级及 M3→M1 写回仍未实现。维修开始前的重新指派由 LOCAL-018 单独交付。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
+- 维修中工单可由实际受理人提交为待验收（LOCAL-022）；报修人可验收通过（可选 1–5 星评价）或驳回返修（LOCAL-023），`DONE` 已可达。座位报修由 LOCAL-035 在候选分支实现；超时事件扫描与管理员查询由 LOCAL-049 候选实现，真实 Linux timer 部署仍待验收；M3→M1 写回仍未实现。维修开始前的重新指派由 LOCAL-018 单独交付。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
+
+### M3-R04：超时升级扫描与查询（LOCAL-049）
+
+- `REPORTED` 阶段从 `created_at` 起算，`ASSIGNED` 阶段结束时间使用 `assigned_at`；`IN_REPAIR` 阶段从 `started_at` 起算，完工后的阶段结束时间使用 `completed_at`。扫描时仍在该阶段或离开阶段时已越过截止时间，都会记录一次事件，以免调度间隔中完成操作而漏记。
+- 默认阈值为派单 24 小时、维修 72 小时；CLI 可通过 `M3_ASSIGNMENT_TIMEOUT_HOURS` 与 `M3_REPAIR_TIMEOUT_HOURS` 配置。扫描事务只写 `repair_order_escalation`，不改变工单状态或人员，不发送通知。
+- `GET /m3/work-orders/escalations?stage=ASSIGNMENT_TIMEOUT&limit=100&before_id=...` 要求 ACTIVE 且具有 `repair:assign`。`stage` 可省略，`limit` 范围为 1–200；`before_id` 是稳定游标。响应只有事件摘要、当前工单状态和下一页游标，不返回报修描述或个人资料。页面为 `/m3/escalations`。
+- 单次命令：`python -m app.m3.escalation_cli`。systemd 模板：`deploy/systemd/campus-seat-m3-escalation.service` 与 `.timer`，默认开机 2 分钟后执行、之后每 5 分钟扫描。需要在目标 Linux 主机配置相同的绝对 `CAMPUS_DATABASE_PATH`、服务账号与 SQLite 目录；本仓库不代表已部署。
+- V11 已随 PR #66 合入，但 PR review 列表为空，正式独立跨组 schema review 尚未记录。LOCAL-049 不改变 schema；真实 Linux 部署、真实账号和浏览器验收仍待执行。
 
 ### 原批次与本次整合 PR
 
@@ -232,7 +240,7 @@ M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与�
 | M3-R03 / M3-R05 | 008 提供 ASSIGNED → IN_REPAIR，LOCAL-022 提供 IN_REPAIR → PENDING_ACCEPTANCE，LOCAL-023 提供 PENDING_ACCEPTANCE → DONE/IN_REPAIR 及 1–5 星评价；模块与本地测试完成，真实账号流程和人工验收仍未执行，不标记整条业务链完成 |
 | D-R01 / D-R02 / D-R03 / D-R04 | 分别由认证、权限、空间/迁移及公共页面负责人记录真实接入、初始化和页面验收。M3 只提供依赖及本模块证据，不据此宣称公共层整体完成 |
 | 行为与故意破坏实验、schema 演进演示 | 引用 [006 spec](../specs/M3-LOCAL-006-order-queries.md) 的隔离破坏→失败→恢复记录；正式空库重放与 V1 升级行为证据见 [LOCAL-016](../specs/LOCAL-016-m3-repair-order-migration.md)，课程演示与人工验收仍待完成 |
-| M3-R04/R05/R06 及 R01 座位、R03 后续状态 | 保留延期范围和原因；本轮没有超时、评价、M1 联动或座位实现 |
+| M3-R04/R05/R06 及 R01 座位、R03 后续状态 | M3-R04 的 V11 随 PR #66 合入；扫描与受限查询见 PR [#67](https://github.com/lyjlyjlyjly/campus-seat-reservation/pull/67)，实现提交的 GitHub CI 通过、人工验收待记录，Linux timer 未部署。R05 模块能力见 LOCAL-023；R06 仍延期；座位报修验收与跨模块写回仍未完成 |
 
 ## 可复现验证与接入后清单
 
@@ -304,4 +312,4 @@ $env:CAMPUS_DATABASE_PATH = $m3CheckDb
 .\.venv\Scripts\python.exe -m pytest tests/m3/test_start_repair.py -k module_flow -q
 ```
 
-最后运行本节开头的全套 M3、scripts/ci.py 和四个 Node 页面测试，记录整合分支实际数量及对应 SHA，不照搬 008 数量。超时升级、座位报修及 M1 联动继续保留后续范围。
+最后运行本节开头的全套 M3、scripts/ci.py 和相关 Node 页面测试，记录整合分支实际数量及对应 SHA，不照搬 008 数量。超时升级功能见 [LOCAL-049](../specs/LOCAL-049-m3-timeout-escalation-processing.md)；真实主机调度部署、座位报修验收及 M1 联动仍保留后续工作。

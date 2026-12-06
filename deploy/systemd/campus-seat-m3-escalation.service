@@ -1,0 +1,18 @@
+[Unit]
+Description=Campus seat M3 repair timeout escalation scan
+After=local-fs.target
+
+[Service]
+Type=oneshot
+# Replace the account and paths below to match the FastAPI service installation.
+User=campus-seat-reservation
+Group=campus-seat-reservation
+WorkingDirectory=/opt/campus-seat-reservation
+EnvironmentFile=/etc/campus-seat-reservation/m3-escalation.env
+ExecStart=/opt/campus-seat-reservation/.venv/bin/python -m app.m3.escalation_cli
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Must cover the directory containing the shared SQLite database and its WAL files.
+ReadWritePaths=/var/lib/campus-seat-reservation
