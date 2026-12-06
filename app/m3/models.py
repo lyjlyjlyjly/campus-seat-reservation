@@ -47,6 +47,7 @@ class ReportCreate(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     room_id: int = Field(gt=0)
+    seat_id: int | None = Field(default=None, gt=0)
     fault_type: str
     description: str
 

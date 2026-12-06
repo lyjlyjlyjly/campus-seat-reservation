@@ -80,6 +80,13 @@ test('pending acceptance records are loaded without actions',async()=>{
   assert.match(f.text(),/完工：2026-11-19 00:00:00/);
 });
 
+test('assigned queue displays seat label and location as plain text',async()=>{
+  const seatOrder=row({seat_id:101,seat_label:'<b>A-01</b>',seat_location:'北侧第一排'});
+  const f=fixture(async()=>list([seatOrder]));
+  await f.app.ready;
+  assert.match(f.text(),/#41 · .* · 座位 <b>A-01<\/b>（北侧第一排）/);
+});
+
 test('completion result unknown never auto retries and blocks the row',async()=>{
   let posts=0;
   const f=fixture(async(url,opts)=>{

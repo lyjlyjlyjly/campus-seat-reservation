@@ -35,6 +35,7 @@ def start_data(database, insert_order):
         for user, role in [(1,'student'),(3,'admin'),(4,'repairer'),(5,'repairer'),(6,'teacher'),(7,'approver'),(8,'repairer')]:
             connection.execute('INSERT OR IGNORE INTO user_role SELECT ?,id FROM role WHERE code=?', (user,role))
         connection.execute("UPDATE room SET name='<img src=x onerror=alert(1)>' WHERE id=10")
+        connection.execute("INSERT INTO seat (id,room_id,label,location,has_power) VALUES (101,10,'A-01','北侧第一排',1)")
         ids={}
         for name, user, when in [('older',4,'2026-11-12T01:00:00Z'),('own',4,'2026-11-12T02:00:00Z'),
                                  ('same',4,'2026-11-12T02:00:00Z'),('other',5,'2026-11-12T02:00:00Z'),
@@ -42,7 +43,7 @@ def start_data(database, insert_order):
                                  ('read_only',7,'2026-11-12T02:00:00Z')]:
             ids[name]=insert_order(connection,status='ASSIGNED',assigned_to=user,assigned_by=3,
                                    assigned_at='2026-11-12T03:00:00Z',created_at=when)
-        ids['repair']=insert_order(connection,status='IN_REPAIR',assigned_to=4,assigned_by=3,
+        ids['repair']=insert_order(connection,status='IN_REPAIR',assigned_to=4,assigned_by=3,seat_id=101,
                                   assigned_at='2026-11-12T03:00:00Z',started_at='2026-11-12T04:00:00Z')
         ids['reported']=insert_order(connection)
     return ids
@@ -88,7 +89,7 @@ def test_m3_r03_assigned_scope_sort_white_list_and_static_route(start_client,sta
         assert data['total']==len(names)
         assert [item['id'] for item in data['items']]==[start_data[n] for n in names]
         for item in data['items']:
-            assert set(item)=={'id','room_id','room_name','fault_type','status','created_at','assigned_at','started_at','completed_at','updated_at','can_start','can_complete'}
+            assert set(item)=={'id','room_id','room_name','seat_id','seat_label','seat_location','fault_type','status','created_at','assigned_at','started_at','completed_at','updated_at','can_start','can_complete'}
             assert item['can_start']==(item['status']=='ASSIGNED')
             assert item['can_complete']==(item['status']=='IN_REPAIR')
 

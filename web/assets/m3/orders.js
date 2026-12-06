@@ -5,6 +5,8 @@
   const label = (mapping, value, fallback) => Object.prototype.hasOwnProperty.call(mapping, value) ? mapping[value] : fallback;
   const { beijingTime } = typeof module !== "undefined" && module.exports ? require("./time.js") : window.M3Time;
   const validSummary = item => item && Number.isSafeInteger(item.id) && item.id > 0 && typeof item.room_name === "string";
+  const seatText = item => item.seat_label
+    ? `座位 ${item.seat_label}${item.seat_location ? `（${item.seat_location}）` : ""}` : "";
 
   function mountOrders(doc, fetcher) {
     const page = doc.getElementById("orders-page"), content = doc.getElementById("orders-content");
@@ -20,6 +22,7 @@
       for (const item of data.items) {
         const row = element("li");
         row.append(element("h2", item.room_name));
+        if (seatText(item)) row.append(element("p", seatText(item)));
         row.append(element("p", `${label(categories, item.fault_type, "未知分类")} · ${label(statuses, item.status, "未知状态")}`));
         row.append(element("p", `创建时间：${beijingTime(item.created_at)}`));
         const link = element("a", `查看工单 #${item.id}`);
@@ -40,6 +43,7 @@
       }
       field("工单编号", `#${item.id}`);
       field("房间", item.room_name);
+      if (seatText(item)) field("座位", seatText(item));
       field("故障分类", label(categories, item.fault_type, "未知分类"));
       field("当前状态", label(statuses, item.status, "未知状态"));
       field("故障描述", item.description, "order-description");

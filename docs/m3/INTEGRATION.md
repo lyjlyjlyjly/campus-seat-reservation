@@ -1,6 +1,8 @@
 # M3 整合交接（唯一维护入口）
 
-2026-12-05 LOCAL-033 G3 候选分支新增：D-R03 V7 在 V1–V6 后新增 building、department、seat 表，并向现有 room 增加楼宇、类型与院系字段；显式种子可重复创建虚构楼宇、院系及 36 个演示座位。空间 CRUD API 与 M1 只读 adapter 定义在 G3 模块中，`app.main` 装配待独立 infra PR。M1 的院系过滤尚未接入。详见 [LOCAL-033](../specs/LOCAL-033-d-r03-space-master-data.md)。
+2026-12-05 LOCAL-035 G3 候选实现：V8 为 `repair_order` 增加可空 `seat_id` 外键，保留房间级报修及既有历史工单。报修页通过 `GET /m3/rooms/{room_id}/seats` 取得启用座位的 `id/label/location/has_power`；`POST /m3/work-orders` 接受可选 `seat_id`，空值表示房间级报修，创建响应、本人/派单/受理列表及可见详情返回 `seat_id/seat_label/seat_location`。服务在同一写事务内通过 D 只读 adapter 复核座位仍启用且属于所选房间；不匹配时拒绝并且不创建工单。新增外键及 D adapter 消费契约仍需跨组评审，真实账号/浏览器验收待完成。详见 [LOCAL-035](../specs/LOCAL-035-m3-seat-reporting.md)。
+
+2026-12-06 状态更新：LOCAL-033 的 D-R03 V7 schema、显式种子、空间 CRUD API 与 M1 只读 adapter 已随 PR #53 合入；`app.main` 挂载及 adapter 注入已随 PR #54 合入。M1 搜索和预约的院系过滤尚未接入。详见 [LOCAL-033](../specs/LOCAL-033-d-r03-space-master-data.md)。
 
 2026-12-05 LOCAL-023 更新：开放报修人对本人待验收工单的验收与驳回。`POST /m3/work-orders/{order_id}/accept` 接受可选 `rating`（严格 1–5 整数，省略或 null 表示不评价），状态 `PENDING_ACCEPTANCE → DONE`；`POST /m3/work-orders/{order_id}/reject` 必须为空 JSON `{}`，状态退回 `IN_REPAIR` 并清空完工/验收/评价字段。两动作都要求 ACTIVE、`repair:report` 且事务内确认当前用户为报修人；详情新增只读 `can_accept`/`can_reject`，详情页据此显示验收控件。无需新迁移。真实账号与浏览器验收仍待执行。详见 [LOCAL-023](../specs/LOCAL-023-m3-acceptance.md)。
 
@@ -21,10 +23,10 @@ LOCAL-010 整合复核日期：2026-11-27。本次 M3 业务代码接收基线�
 ## 当前能力与边界
 
 - **M3 已发布模块代码覆盖房间创建、本人查询、手动派单、本人受理、开始维修、提交完工、报修人验收/驳回评价及正式工单迁移；LOCAL-018 增加维修开始前重新指派，LOCAL-022 增加维修中→待验收，LOCAL-023 增加待验收→完成/维修中。** 模块代码合入和 CI 成功不等于真实账号流程、浏览器或公共契约已验收。
-- 完整迁移链会把新库初始化到 `schema_version=7`，创建 `repair_order` 并由 V3 初始化五项 `repair:*` 权限，V4 重建工单表加入完工/验收列与待验收、完成状态，V5 创建 M1 预约、开放时段和维修占用表，V6 创建 M1 整教室占用表，V7 创建 D-R03 空间目录。迁移测试使用完整正式迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
+- 完整迁移链会把新库初始化到 `schema_version=8`，创建 `repair_order` 并由 V3 初始化五项 `repair:*` 权限，V4 加入完工/验收状态，V5–V6 创建 M1 预约与占用表，V7 创建 D-R03 空间目录，V8 为工单增加可空座位引用。迁移测试使用完整正式迁移链的隔离副本，不使用历史 V1 快照和临时工单 SQL，也不会改动用户已有数据库。
 - G2 的 `current_user`、会话路由及登录页面已随 PR #28 合入；V3 已提供正式 repair 权限映射，真实账号端到端验收仍待完成。
 - 状态规则与报修文本规范化已分别随 PR #29、#30 接入派单/开始维修和报修模型；相关模块验证记录见 [LOCAL-014](../specs/LOCAL-014-m3-state-rule-integration.md) 与 [LOCAL-015](../specs/LOCAL-015-m3-report-text-normalizer.md)。
-- 维修中工单可由实际受理人提交为待验收（LOCAL-022）；报修人可验收通过（可选 1–5 星评价）或驳回返修（LOCAL-023），`DONE` 已可达。座位报修、超时升级及 M3→M1 写回仍未实现；维修开始前的重新指派由 LOCAL-018 单独交付。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
+- 维修中工单可由实际受理人提交为待验收（LOCAL-022）；报修人可验收通过（可选 1–5 星评价）或驳回返修（LOCAL-023），`DONE` 已可达。座位报修由 LOCAL-035 在候选分支实现；超时升级及 M3→M1 写回仍未实现。维修开始前的重新指派由 LOCAL-018 单独交付。repository 本身不提供完整鉴权，正常路由必须经过身份入口及 service。
 
 ### 原批次与本次整合 PR
 
@@ -112,10 +114,11 @@ git diff origin/main...origin/m3/local-005-report-create
 ## 实际接口与身份接入
 
 - GET `/m3/report`：公开静态表单，加载房间失败时禁用提交；只有当前应用挂载 `/m2/login` 且 API 返回 401 才显示登录链接，无自动跳转。
-- GET `/m3/rooms`：需要有效身份和数据库中的 `repair:report`，返回 `{"items":[{"id":10,"name":"测试教室","is_active":1},{"id":20,"name":"测试停借教室","is_active":0}]}`（此处为虚构示例，实际列表查询真实 room）。
-- POST `/m3/work-orders`：只接受 `{"room_id":10,"fault_type":"ELECTRICAL","description":"第一排灯管闪烁"}`。成功提交后返回 **201**，例如 `{"id":1,"status":"REPORTED","created_at":"2026-11-18T09:00:00Z"}`；不提供幂等承诺。
-- GET `/m3/work-orders`：ACTIVE + `repair:read_own`；SQL 固定过滤当前 reporter_id，管理员同样只看本人。按 `created_at DESC, id DESC` 排序，不分页；拒绝所有查询参数，包括 reporter_id。例如 `{"items":[{"id":1,"room_id":10,"room_name":"测试教室","fault_type":"ELECTRICAL","status":"REPORTED","created_at":"2026-11-18T09:00:00Z"}],"total":1}`；无记录为 `{"items":[],"total":0}`。
-- GET `/m3/work-orders/{order_id}`：先 ACTIVE，再检查下表权限，然后才查询对象；只返回 `id, reporter_id, room_id, room_name, fault_type, description, status, assigned_to, assigned_by, assigned_at, started_at, completed_at, accepted_at, rating, created_at, updated_at, can_accept, can_reject`。未进入对应状态的字段为 null，不输出密码、会话或整行用户信息。`can_accept`/`can_reject` 仅在当前用户是报修人、工单为 PENDING_ACCEPTANCE 且仍有 `repair:report` 时为 true。ASCII 十进制正整数允许前导零；非法值 422，超出 SQLite INTEGER 范围视为不存在，不发生转换溢出。
+- GET `/m3/rooms`：需要有效身份和数据库中的 `repair:report`，返回可报修房间及停借标记。
+- GET `/m3/rooms/{room_id}/seats`：需要 ACTIVE + `repair:report`；通过 D adapter 返回该房间允许报修的启用座位，包含 `id/label/location/has_power`。停用座位或停用房间、楼宇、院系的座位不出现在列表中。
+- POST `/m3/work-orders`：接受 `room_id/fault_type/description` 及可选正整数 `seat_id`；省略/null 保持房间级报修。座位存在、启用且属于房间时成功 **201**，响应包括 `seat_id/seat_label/seat_location`；否则返回 422 `unknown_seat` 且不建单。不提供幂等承诺。
+- GET `/m3/work-orders`：ACTIVE + `repair:read_own`；SQL 固定过滤当前 reporter_id，管理员同样只看本人。按 `created_at DESC, id DESC` 排序，不分页；拒绝所有查询参数。例如 `{"items":[{"id":1,"room_id":10,"room_name":"测试教室","seat_id":101,"seat_label":"A-01","seat_location":"北侧第一排","fault_type":"ELECTRICAL","status":"REPORTED","created_at":"2026-11-18T09:00:00Z"}],"total":1}`；无记录为 `{"items":[],"total":0}`。
+- GET `/m3/work-orders/{order_id}`：先 ACTIVE，再检查下表权限，然后才查询对象；响应白名单包含 `id, reporter_id, room_id, room_name, seat_id, seat_label, seat_location, fault_type, description, status, assigned_to, assigned_by, assigned_at, started_at, completed_at, accepted_at, rating, created_at, updated_at, can_accept, can_reject`。座位字段对房间级工单为 null；不输出密码、会话或整行用户信息。`can_accept`/`can_reject` 仅在当前用户是报修人、工单为 PENDING_ACCEPTANCE 且仍有 `repair:report` 时为 true。ASCII 十进制正整数允许前导零；非法值 422，超出 SQLite INTEGER 范围视为不存在，不发生转换溢出。
 - GET `/m3/my-orders`、`/m3/orders/{order_id}`：公开页面外壳，不嵌入私有工单，数据由上述受控 API 加载。分类/状态为中文，所有详情及列表时间固定转换为北京时间；正文 textContent + pre-wrap。报修页提供“我的工单”，仅在 201 明确返回 ID 后显示本次详情链接。详情页按 `can_accept`/`can_reject` 显示验收控件，成功后就地重载；结果不明时可手动核对列表，不自动重发或认领最新工单。
 
 详情读取规则（模块暂定，公共契约仍待整合人员确认）：
@@ -131,10 +134,10 @@ git diff origin/main...origin/m3/local-005-report-create
 
 ### 手动派单（007）
 
-- GET `/m3/work-orders/dispatch?status=REPORTED`：ACTIVE + repair:assign，默认 REPORTED，只允许 REPORTED/ASSIGNED/IN_REPAIR。静态路由注册在动态 ID 之前；SQL 按 created_at DESC、id DESC，返回 `{"items":[],"total":0}` 或真实队列。每项白名单为 `id, room_id, room_name, fault_type, status, created_at, assigned_to, assigned_at, detail_url`，不含完整用户记录。原本人列表保持本人范围。
+- GET `/m3/work-orders/dispatch?status=REPORTED`：ACTIVE + repair:assign，默认 REPORTED，只允许 REPORTED/ASSIGNED/IN_REPAIR。静态路由注册在动态 ID 之前；SQL 按 created_at DESC、id DESC，返回 `{"items":[],"total":0}` 或真实队列。每项包括 `id, room_id, room_name, seat_id, seat_label, seat_location, fault_type, status, created_at, assigned_to, assigned_at, detail_url`，不含完整用户记录。原本人列表保持本人范围。
 - GET `/m3/repairers`：同样要求 ACTIVE + repair:assign。例如 `{"items":[{"id":4,"display_name":"虚构维修员"}]}`；实际读取共享表。候选必须 ACTIVE、拥有 repairer 角色且具有 repair:start；角色与权限为独立 EXISTS 条件，start 可来自该用户其他合法角色。按 display_name、id 排序且去重，候选和提交复用 `repository.eligible_repairers`。
 - POST `/m3/work-orders/{order_id}/assign`：只接收 `{"assigned_to":4}`，严格正整数，拒绝 bool/小数/数字字符串、缺失值和额外字段。操作者只要求 ACTIVE + repair:assign，不要求 report/read_own/start，不按 admin 名称自动放行。
-- 成功 **200** 返回与详情相同的 18 个白名单字段，例如 `{"id":1,"reporter_id":1,"room_id":10,"room_name":"虚构教室","fault_type":"OTHER","description":"灯管闪烁","status":"ASSIGNED","assigned_to":4,"assigned_by":3,"assigned_at":"2026-11-18T15:00:00Z","started_at":null,"completed_at":null,"accepted_at":null,"rating":null,"created_at":"2026-11-18T14:00:00Z","updated_at":"2026-11-18T15:00:00Z","can_accept":false,"can_reject":false}`。派单响应不含报修人验收授权场景，两个布尔值均为 false。示例不代表真实用户/实际操作。
+- 成功 **200** 返回与详情相同的白名单字段，包括可空座位位置。派单响应不含报修人验收授权场景，两个布尔值均为 false。示例不代表真实用户/实际操作。
 - 同一连接 `BEGIN IMMEDIATE` 内先复核操作者 ACTIVE/assign，再查工单存在性和 REPORTED 状态，再复核目标资格，执行 `WHERE id=? AND status='REPORTED'` 的 UPDATE，要求 rowcount=1，并读取更新结果。成功提交后才返回。assigned_by 使用真实服务端身份，assigned_at/updated_at 取同一个服务端 UTC 值；started_at 保持 NULL，其余原字段不变。
 - 未知工单 404；已派单/维修中/重复请求或条件更新未命中 409 conflict；非法目标 422 invalid_repairer。超大路径 ID 按不存在处理，超大目标按非法资格处理，不绑定溢出。更新及提交错误回滚全部字段，真实锁超时 503 database_busy，未知错误 500；不把未知 SQL 故障伪装为输入错误。队列/候选只读 BEGIN，不取写锁，不写共享表。
 - GET `/m3/dispatch` 为公开页面壳，现有 M3 导航提供入口。队列/候选加载后仍由服务端重新授权；提交中禁用重复操作，成功/409 刷新队列，422 刷新候选；网络结果不明仅链接原工单详情核对，同一页面不会自动重发或再次提交。重新加载鉴权失败清除旧队列、候选和详情入口；没有浏览器测试身份开关。
@@ -144,7 +147,7 @@ M3-R02 的以上模块契约仍为暂定方案；真实登录、正式授权与�
 ### 本人受理、开始维修、提交完工与报修人验收（008、LOCAL-022、LOCAL-023）
 
 - GET `/m3/work-orders/assigned`：ACTIVE + repair:read_assigned，同一只读连接/BEGIN 中授权并查询，SQL 固定 assigned_to=当前用户，管理员同样仅本人。默认全部，可选 `?status=ASSIGNED`、`IN_REPAIR` 或 `PENDING_ACCEPTANCE`；其他参数、空/非法状态或重复 status 均 422。按 created_at DESC、id DESC，无分页；静态路径先于动态 ID。
-- 返回 `{"items":[],"total":0}` 或真实列表。每项白名单为 `id, room_id, room_name, fault_type, status, created_at, assigned_at, started_at, completed_at, updated_at, can_start, can_complete`。示例：`{"items":[{"id":1,"room_id":10,"room_name":"虚构教室","fault_type":"OTHER","status":"IN_REPAIR","created_at":"2026-11-18T15:00:00Z","assigned_at":"2026-11-18T15:00:00Z","started_at":"2026-11-18T16:00:00Z","completed_at":null,"updated_at":"2026-11-18T16:00:00Z","can_start":false,"can_complete":true}],"total":1}`。can_start 仅代表读取时具有 start 且状态为 ASSIGNED；can_complete 仅代表读取时具有 start 且状态为 IN_REPAIR；列表不要求 start。
+- 返回 `{"items":[],"total":0}` 或真实列表。每项包括 `id, room_id, room_name, seat_id, seat_label, seat_location, fault_type, status, created_at, assigned_at, started_at, completed_at, updated_at, can_start, can_complete`。座位字段为空时表示房间级工单；can_start 仅代表读取时具有 start 且状态为 ASSIGNED；can_complete 仅代表读取时具有 start 且状态为 IN_REPAIR；列表不要求 start。
 - POST `/m3/work-orders/{order_id}/start`：必须显式发送 `{}`，不接受任何字段、缺失体或非对象。身份来自原适配入口。**开始只要求 ACTIVE + repair:start + assigned_to 为本人，不要求 repairer 角色或任一读取/报修/派单权限**；派单时的候选资格是独立约束，不能直接套用，也没有 admin 绕过。
 - 同一 BEGIN IMMEDIATE 内依次验证用户与 start 权限（401/403，先于目标查询）、解析 ID/查询存在性（404）、本人受理（403）、ASSIGNED 状态（409），然后执行 `WHERE id=? AND status='ASSIGNED' AND assigned_to=?` 更新并要求 rowcount=1。REPORTED 因 assigned_to 为 NULL 按对象授权拒绝 403，不构造不合法状态记录。
 - 只改 status=IN_REPAIR、started_at、updated_at；两时间为同一个服务端 UTC 秒值，允许与派单/创建时间相同。派单字段、created_at 和正文保持原样。成功提交后 **200** 最小摘要，例如 `{"id":1,"status":"IN_REPAIR","started_at":"2026-11-18T15:00:00Z","updated_at":"2026-11-18T15:00:00Z"}`；没有读取权限的用户不会因此获得完整详情。超大 ID 404；未知异常 500、真实锁超时 503，更新/提交失败全部回滚。
