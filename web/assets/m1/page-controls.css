@@ -1,0 +1,37 @@
+.m1-page h1 { margin-bottom: .5rem; }
+.m1-context-link { margin: 0 0 1.25rem; color: #4c6172; }
+.m1-context-link a { margin-left: .35rem; }
+
+.m1-page .module { margin-top: 1.25rem; }
+.m1-page fieldset { margin-top: 1.25rem; border: 1px solid #d9e3eb; border-radius: 8px; }
+.m1-page legend { padding-inline: .4rem; font-weight: 700; }
+.m1-page :is(input, select, textarea) {
+  max-width: 100%;
+  padding: .5rem .6rem;
+  border: 1px solid #a7bac8;
+  border-radius: 6px;
+  background: #fff;
+  color: #173047;
+  font: inherit;
+}
+.m1-page textarea { display: block; width: min(100%, 42rem); }
+.m1-page form button, .m1-page > button {
+  margin: 0 .5rem .5rem 0;
+  padding: .5rem 1rem;
+  border: 1px solid #245d84;
+  border-radius: 6px;
+  background: #245d84;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.m1-page form button:hover:not(:disabled):not(.secondary) { background: #133c5a; }
+.m1-page form button.secondary, .m1-page > button.secondary { border-color: #a7bac8; background: #fff; color: #245d84; }
+.m1-page form button.secondary:hover:not(:disabled), .m1-page > button.secondary:hover:not(:disabled) { background: #eef3f7; }
+.m1-page form button:disabled, .m1-page > button:disabled { opacity: .6; cursor: not-allowed; }
+.m1-page :is(a, button, input, select, textarea):focus-visible { outline: 3px solid #648dae; outline-offset: 3px; }
+
+@media (max-width: 640px) {
+  .m1-page form button, .m1-page > button { width: 100%; margin-right: 0; }
+}
