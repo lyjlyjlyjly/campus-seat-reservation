@@ -1,5 +1,7 @@
 """M3 房间报修；由现有 app.main 挂载到 /m3。"""
 
+from urllib.parse import urlsplit
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
@@ -14,13 +16,47 @@ from app.m3 import service
 
 router = APIRouter(route_class=M3Route)
 
+_DETAIL_RETURNS = {
+    "dispatch": ("/m3/dispatch", "管理派单"),
+    "assigned": ("/m3/assigned", "我受理的工单"),
+    "escalations": ("/m3/escalations", "超时升级记录"),
+    "report": ("/m3/report", "新建报修"),
+}
+_DEFAULT_DETAIL_RETURN = ("/m3/my-orders", "我的工单")
 
-def _page(request: Request, filename: str, order_id: str = "") -> HTMLResponse:
+
+def _detail_return(request: Request) -> tuple[str, str]:
+    source = request.query_params.get("from")
+    if source in _DETAIL_RETURNS:
+        return _DETAIL_RETURNS[source]
+    referrer = request.headers.get("referer", "")
+    try:
+        previous = urlsplit(referrer)
+        current = urlsplit(str(request.base_url))
+    except ValueError:
+        return _DEFAULT_DETAIL_RETURN
+    if (previous.scheme, previous.netloc) == (current.scheme, current.netloc):
+        for href, label in _DETAIL_RETURNS.values():
+            if previous.path == href:
+                return href, label
+    return _DEFAULT_DETAIL_RETURN
+
+
+def _page(
+    request: Request, filename: str, order_id: str = "",
+    detail_return: tuple[str, str] = _DEFAULT_DETAIL_RETURN,
+) -> HTMLResponse:
     # 仅替换服务端布尔值及已验证的 ASCII 数字 ID，不渲染任意用户文本。
     login_available = any(getattr(route, "path", None) == "/m2/login" for route in request.app.routes)
     page = (PROJECT_ROOT / "web/templates/m3" / filename).read_text(encoding="utf-8")
-    return HTMLResponse(page.replace("{{LOGIN_AVAILABLE}}", "true" if login_available else "false")
-                        .replace("{{ORDER_ID}}", order_id))
+    page = (page.replace("{{LOGIN_AVAILABLE}}", "true" if login_available else "false")
+                .replace("{{ORDER_ID}}", order_id))
+    if filename == "order-detail.html":
+        page = page.replace(
+            'id="order-back-link" href="/m3/my-orders">← 返回我的工单',
+            f'id="order-back-link" href="{detail_return[0]}">← 返回{detail_return[1]}',
+        )
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"} if filename == "order-detail.html" else None)
 
 
 @router.get("/report", include_in_schema=False, response_class=HTMLResponse)
@@ -46,7 +82,7 @@ def escalation_page(request: Request) -> HTMLResponse:
 @router.get("/orders/{order_id}", include_in_schema=False, response_class=HTMLResponse)
 def order_page(order_id: str, request: Request) -> HTMLResponse:
     parse_order_id(order_id)  # 模板只允许十进制数字，不填入任意路径内容或工单资料。
-    return _page(request, "order-detail.html", order_id)
+    return _page(request, "order-detail.html", order_id, _detail_return(request))
 
 
 @router.get("/assigned", include_in_schema=False, response_class=HTMLResponse)

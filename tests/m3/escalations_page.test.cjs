@@ -44,7 +44,7 @@ test('escalation events render safely in Beijing time and use a stable cursor', 
   assert.ok(first.some(node => node.textContent === '#41 · 派单超时'));
   assert.ok(first.some(node => typeof node.textContent === 'string'
     && node.textContent.includes('2026-12-06 20:00:00（北京时间）')));
-  assert.equal(first.find(node => node.tag === 'a').href, '/m3/orders/41');
+  assert.equal(first.find(node => node.tag === 'a').href, '/m3/orders/41?from=escalations');
   assert.equal(f.elements['more-escalations'].hidden, false);
 
   await f.elements['more-escalations'].listeners.click();

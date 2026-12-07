@@ -6,13 +6,17 @@
   <title>新建报修 · 校园资源服务平台</title>
   <link rel="stylesheet" href="/assets/styles.css">
   <link rel="stylesheet" href="/assets/m3/report.css">
+  <link rel="stylesheet" href="/assets/site-shell.css">
+  <link rel="stylesheet" href="/assets/m3/navigation.css">
+  <script src="/assets/site-shell.js" defer></script>
   <script src="/assets/m3/report.js" defer></script>
 </head>
 <body>
   <main class="page m3-report">
-    <nav aria-label="报修导航"><a href="/">← 返回首页</a><a href="/m3/my-orders">我的工单</a><a href="/m3/dispatch">管理派单</a><a href="/m3/assigned">我受理的工单</a></nav>
+    <div data-site-shell></div>
     <p class="eyebrow">M3 · 物业报修</p>
     <h1>新建报修</h1>
+    <nav class="m3-nav" aria-label="报修导航"><a href="/m3/report" aria-current="page" data-requires-permission="repair:report" hidden>新建报修</a><a href="/m3/my-orders" data-requires-permission="repair:read_own" hidden>我的工单</a><a href="/m3/dispatch" data-requires-permission="repair:assign" hidden>管理派单</a><a href="/m3/assigned" data-requires-permission="repair:read_assigned" hidden>我受理的工单</a><a href="/m3/escalations" data-requires-permission="repair:assign" hidden>超时升级记录</a></nav>
     <section class="module" aria-labelledby="form-heading">
       <h2 id="form-heading">新建报修</h2>
       <p id="report-message" class="report-message" role="status" aria-live="polite">正在加载房间…</p>

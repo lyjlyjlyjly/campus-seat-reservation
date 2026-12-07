@@ -5,15 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>提交借用申请 · 校园资源服务平台</title>
   <link rel="stylesheet" href="/assets/m2.css">
+  <link rel="stylesheet" href="/assets/site-shell.css">
 </head>
 <body data-page="apply">
+  <div data-site-shell></div>
   <header class="m2">
     <h1>整教室借用申请</h1>
-    <p><a href="/m2/login">切换账号</a> · <a href="/m2/approve">审批台</a></p>
   </header>
   <main class="m2">
     <section class="card">
       <h2>新建申请</h2>
+      <p id="apply-login-required" class="auth-notice" role="status" hidden>请先<a href="/m2/login">登录</a>，再选择教室并提交申请。</p>
+      <p id="apply-permission-required" class="auth-notice" role="status" hidden>当前账号没有教室申请权限。可<a href="/">返回首页</a>选择其他服务，或<a href="/m2/login">切换账号</a>。</p>
       <form id="apply-form" novalidate>
         <label>
           <span>教室</span>
@@ -75,6 +78,7 @@
       </table>
     </section>
   </main>
+  <script src="/assets/site-shell.js"></script>
   <script src="/assets/m2.js"></script>
 </body>
 </html>

@@ -65,6 +65,21 @@
 
   /* ---------- 登录页 ---------- */
 
+  function destinationAfterLogin(identity) {
+    var fallback = "/";
+    var source;
+    try {
+      source = new URL(document.referrer);
+    } catch (error) {
+      return fallback;
+    }
+    if (source.origin !== window.location.origin || source.pathname === "/m2/login") return fallback;
+    var permissions = identity.permissions || [];
+    if (source.pathname === "/m2/apply" && permissions.indexOf("room:apply") < 0) return fallback;
+    if (source.pathname === "/m2/approve" && permissions.indexOf("room:approve") < 0) return fallback;
+    return source.pathname + source.search + source.hash;
+  }
+
   function initLogin() {
     var form = document.getElementById("login-form");
     var note = document.getElementById("login-feedback");
@@ -76,7 +91,7 @@
         username: data.get("username"),
         password: data.get("password")
       }).then(function (identity) {
-        var target = identity.permissions.indexOf("room:approve") >= 0 ? "/m2/approve" : "/m2/apply";
+        var target = destinationAfterLogin(identity);
         feedback(note, "登录成功，正在跳转…", "ok");
         window.location.assign(target);
       }).catch(function (error) {
@@ -91,14 +106,35 @@
     var form = document.getElementById("apply-form");
     var note = document.getElementById("apply-feedback");
     var select = document.getElementById("room-select");
+    var loginRequired = document.getElementById("apply-login-required");
+    var permissionRequired = document.getElementById("apply-permission-required");
     var table = document.querySelector("#mine-table tbody");
     var duration = form.elements.hours;
     var submit = form.querySelector('button[type="submit"]');
     var roomsReady = false;
     var policyReady = false;
+    var accessDenied = false;
+
+    function showLoadError(error, prefix) {
+      if (error.status === 401) {
+        accessDenied = true;
+        loginRequired.hidden = false;
+        permissionRequired.hidden = true;
+        syncSubmit();
+        feedback(note, "", "");
+      } else if (error.status === 403) {
+        accessDenied = true;
+        permissionRequired.hidden = false;
+        loginRequired.hidden = true;
+        syncSubmit();
+        feedback(note, "", "");
+      } else {
+        feedback(note, prefix + error.message, "bad");
+      }
+    }
 
     function syncSubmit() {
-      submit.disabled = !roomsReady || !policyReady;
+      submit.disabled = accessDenied || !roomsReady || !policyReady;
     }
 
     request("GET", "/m2/rooms").then(function (payload) {
@@ -111,7 +147,7 @@
       roomsReady = true;
       syncSubmit();
     }).catch(function (error) {
-      feedback(note, "教室列表加载失败：" + error.message, "bad");
+      showLoadError(error, "教室列表加载失败：");
     });
 
     request("GET", "/m2/booking-policy").then(function (policy) {
@@ -131,7 +167,7 @@
       policyReady = true;
       syncSubmit();
     }).catch(function (error) {
-      feedback(note, "预约时长策略加载失败：" + error.message, "bad");
+      showLoadError(error, "预约时长策略加载失败：");
     });
 
     function loadMine() {
@@ -179,7 +215,7 @@
           table.appendChild(row);
         });
       }).catch(function (error) {
-        feedback(note, "我的申请加载失败：" + error.message, "bad");
+        showLoadError(error, "我的申请加载失败：");
       });
     }
 

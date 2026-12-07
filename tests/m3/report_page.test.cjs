@@ -51,7 +51,7 @@ test('loads real API shape, shows inactive label, disables pending submit, rende
   resolvePost(response(201, {id:41, status:'REPORTED', created_at:'2026-11-18T09:00:00Z', seat_id:null}));
   await pending;
   assert.match(f.elements['report-message'].textContent, /报修成功.*#41/);
-  assert.equal(f.elements['created-order-link'].href, '/m3/orders/41');
+  assert.equal(f.elements['created-order-link'].href, '/m3/orders/41?from=report');
   assert.equal(f.elements['created-order-link'].hidden, false);
   assert.equal(f.elements.description.value, '💡'.repeat(1000));
 });

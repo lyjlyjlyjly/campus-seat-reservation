@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>自习室设施报修</title>
   <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/site-shell.css">
+  <link rel="stylesheet" href="/assets/m1/page-controls.css">
+  <script src="/assets/site-shell.js" defer></script>
   <script src="/assets/m1/repair.js" defer></script>
 </head>
 <body>
-  <main class="page">
+  <main class="page m1-page">
+    <div data-site-shell></div>
     <h1>自习室设施报修</h1>
-    <nav aria-label="报修服务">
-      <a href="/m1/booking">返回预约</a>
-      <a href="/m3/report">打开 M3 报修页</a>
-      <a href="/m3/my-orders">查看我的工单</a>
-    </nav>
+    <p class="m1-context-link">更多报修操作：<a href="/m3/report">打开完整报修页</a> · <a href="/m3/my-orders">查看我的工单</a></p>
     <form id="repair-form" class="module" action="/m3/work-orders" method="post" data-rooms="/m3/rooms">
       <fieldset disabled>
         <legend>填写报修信息</legend>
@@ -28,10 +28,10 @@
           </select>
         </label></p>
         <p><label>故障描述 <textarea name="description" required rows="4"></textarea></label></p>
-        <button>提交报修</button>
+        <button type="submit">提交报修</button>
       </fieldset>
     </form>
-    <button id="reload-rooms" type="button" hidden>重新加载房间</button>
+    <button id="reload-rooms" class="secondary" type="button" hidden>重新加载房间</button>
     <p id="report-status" role="status"></p>
     <a id="created-order" hidden>查看该工单</a>
   </main>

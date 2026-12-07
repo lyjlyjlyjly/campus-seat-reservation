@@ -5,14 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>校园资源服务平台</title>
     <link rel="stylesheet" href="/assets/styles.css">
+    <link rel="stylesheet" href="/assets/site-shell.css">
+    <script src="/assets/site-shell.js" defer></script>
   </head>
   <body>
     <main class="page">
+      <div data-site-shell></div>
       <header>
         <p class="eyebrow">CAMPUS RESOURCE SERVICES</p>
         <h1>校园资源服务平台</h1>
         <p class="intro">自习座位、教室借用、设施报修，汇入同一个校园服务入口。</p>
-        <p class="login"><a class="button" href="/m2/login">统一登录</a></p>
+        <p class="login"><a id="home-login-link" class="button" href="/m2/login">统一登录</a></p>
       </header>
 
       <section class="modules" aria-label="服务入口">
@@ -20,15 +23,15 @@
           <h2>自习座位预约</h2>
           <ul class="entries" aria-label="M1 页面入口">
             <li><a href="/m1/booking">预约座位</a></li>
-            <li><a href="/m1/operations">自习室运营</a></li>
+            <li data-requires-permission="m1:operate" hidden><a href="/m1/operations">自习室运营</a></li>
             <li><a href="/m1/repair">自习室设施报修</a></li>
           </ul>
         </article>
-        <article class="module">
+        <article class="module" data-requires-any="room:apply room:approve" hidden>
           <h2>教室借用审批</h2>
           <ul class="entries" aria-label="M2 页面入口">
-            <li><a href="/m2/apply">教室借用申请</a></li>
-            <li><a href="/m2/approve">审批台</a></li>
+            <li data-requires-permission="room:apply" hidden><a href="/m2/apply">教室借用申请</a></li>
+            <li data-requires-permission="room:approve" hidden><a href="/m2/approve">审批台</a></li>
           </ul>
         </article>
         <article class="module">
@@ -36,10 +39,18 @@
           <ul class="entries" aria-label="M3 页面入口">
             <li><a href="/m3/report">提交报修</a></li>
             <li><a href="/m3/my-orders">我的工单</a></li>
-            <li><a href="/m3/dispatch">管理派单</a></li>
-            <li><a href="/m3/assigned">我受理的工单</a></li>
+            <li data-requires-permission="repair:assign" hidden><a href="/m3/dispatch">管理派单</a></li>
+            <li data-requires-permission="repair:start" hidden><a href="/m3/assigned">我受理的工单</a></li>
           </ul>
         </article>
+      </section>
+      <section class="module admin-module" data-requires-role="admin" hidden aria-label="系统管理">
+        <h2>系统管理</h2>
+        <ul class="entries">
+          <li><a href="/d/spaces/admin">空间管理</a></li>
+          <li><a href="/m2/auth/roles/page">角色权限设置</a></li>
+          <li><a href="/m2/audit">操作审计</a></li>
+        </ul>
       </section>
     </main>
   </body>

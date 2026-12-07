@@ -135,7 +135,37 @@ form.addEventListener("submit", async event => {
   }
 });
 
-request("/rooms").then(rooms => {
+async function loadManagedRooms() {
+  const identityResponse = await fetch("/m2/auth/me", { credentials: "same-origin", cache: "no-store" });
+  const identity = await identityResponse.json().catch(() => ({}));
+  if (!identityResponse.ok) {
+    const error = new Error(extractErrorMessage(identity, "账号状态查询失败。", identityResponse.status));
+    error.status = identityResponse.status;
+    throw error;
+  }
+  if (!Array.isArray(identity.permissions) || !identity.permissions.includes("m1:operate")) {
+    const error = new Error("当前账号没有自习室运营权限，请切换账号。");
+    error.status = 403;
+    throw error;
+  }
+
+  const roomsResponse = await fetch("/d/spaces/rooms?include_inactive=false", {
+    credentials: "same-origin", cache: "no-store",
+  });
+  const payload = await roomsResponse.json().catch(() => ({}));
+  if (!roomsResponse.ok) {
+    const error = new Error(extractErrorMessage(payload, "教室目录加载失败。", roomsResponse.status));
+    error.status = roomsResponse.status;
+    throw error;
+  }
+  return payload.items;
+}
+
+const operationButtons = [...form.querySelectorAll("button")];
+operationButtons.forEach(button => { button.disabled = true; });
+statusLine.textContent = "正在加载可管理教室…";
+loadManagedRooms().then(rooms => {
   for (const room of rooms) form.elements.room.add(new Option(room.name, room.id));
-  if (!rooms.length) statusLine.textContent = "暂无启用的教室。";
+  statusLine.textContent = rooms.length ? "" : "暂无启用的教室。";
+  if (rooms.length) operationButtons.forEach(button => { button.disabled = false; });
 }).catch(error => { renderStatus(statusLine, error.message, error.status === 401); });

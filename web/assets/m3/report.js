@@ -136,7 +136,7 @@
         if (response.status === 201 && Number.isSafeInteger(data.id) && data.status === "REPORTED" && typeof data.created_at === "string"
           && (seatId === null ? data.seat_id == null : data.seat_id === seatId && typeof data.seat_label === "string")) {
           completed = true;
-          detailLink.href = `/m3/orders/${data.id}`;
+          detailLink.href = `/m3/orders/${data.id}?from=report`;
           detailLink.hidden = false;
           say(`报修成功，工单编号 #${data.id}${data.seat_label ? `，座位 ${data.seat_label}` : ""}。`, "success");
         } else if (!response.ok && typeof data.error === "string" && typeof data.message === "string" && response.status < 500) {

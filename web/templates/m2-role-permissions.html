@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>角色权限设置 · 校园资源服务平台</title>
   <link rel="stylesheet" href="/assets/m2.css">
+  <link rel="stylesheet" href="/assets/site-shell.css">
 </head>
 <body>
+  <div data-site-shell></div>
   <header class="m2">
     <h1>角色权限设置</h1>
-    <p><a href="/m2/approve">返回审批台</a> · <a href="/m2/audit">操作审计</a></p>
   </header>
   <main class="m2">
     <section class="card" id="role-permissions" aria-labelledby="role-heading">
@@ -23,6 +24,7 @@
       <p id="role-permissions-feedback" class="feedback" role="status" aria-live="polite"></p>
     </section>
   </main>
+  <script src="/assets/site-shell.js" defer></script>
   <script src="/assets/d/auth/roles.js" defer></script>
 </body>
 </html>

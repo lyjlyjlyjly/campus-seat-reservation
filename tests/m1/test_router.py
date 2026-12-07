@@ -73,7 +73,8 @@ def test_m1_booking_page_and_javascript_are_served(client):
     page = client.get("/m1/booking")
     assert page.status_code == 200
     assert 'href="/m1/repair"' in page.text
-    assert 'href="/m1/operations"' in page.text
+    assert 'data-site-shell' in page.text
+    assert '/assets/site-shell.js' in page.text
     assert client.get("/m1/operations").status_code == 200
     parser = BookingScript()
     parser.feed(page.text)
