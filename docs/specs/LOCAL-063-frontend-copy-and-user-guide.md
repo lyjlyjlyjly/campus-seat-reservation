@@ -27,6 +27,7 @@
 - G2：`web/templates/m2-*.html`、`web/assets/m2*`、相应 `tests/m2/`；共享身份/审计页面由 G2 负责。
 - G3：`web/templates/m3/`、`web/templates/d/spaces/`、M3 与空间页面脚本/样式、相应 `tests/m3/`。
 - 不改 API、共享 schema、权限和业务状态，不引入新依赖。
+- 推送门禁将根目录下的 `m2-*.html` 页面和 `m2.js`/`m2.css` 资源归入 G2；由 `tests/test_git_policy.py` 验证该历史目录布局。
 
 ## 验收标准
 
