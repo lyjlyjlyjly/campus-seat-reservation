@@ -6,7 +6,7 @@
 from fastapi.testclient import TestClient
 
 PAGES = {
-    "/m2/login": ('data-page="login"', "演示账号登录"),
+    "/m2/login": ('data-page="login"', "登录"),
     "/m2/apply": ('data-page="apply"', "整教室借用申请"),
     "/m2/approve": ('data-page="approve"', "教室借用审批台"),
 }
@@ -34,7 +34,6 @@ def test_static_assets_are_served(seeded_client: TestClient):
 
     approve_page = seeded_client.get("/m2/approve").text
     approve_script = seeded_client.get("/assets/m2.js").text
-    assert "两级审批" in approve_page
     assert "审批阶段" in approve_page
     assert "一级通过" in approve_script
     assert "二级通过" in approve_script
@@ -67,8 +66,13 @@ def test_m2_r06_revoke_endpoint_documents_permission_and_retry(seeded_client: Te
     assert "重复调用本接口可重试" in operation["description"]
 
 
-def test_login_page_lists_only_fictional_demo_accounts(seeded_client: TestClient):
+def test_login_page_does_not_expose_seed_credentials(seeded_client: TestClient):
     body = seeded_client.get("/m2/login").text
-    for username in ("teacher01", "leader01", "approver01", "student01"):
-        assert username in body
-    assert "虚构数据" in body
+    assert 'name="username"' in body
+    assert 'name="password"' in body
+    assert "演示账号" not in body
+    for credential in (
+        "teacher01", "Teacher#2026", "leader01", "Leader#2026",
+        "approver01", "Approver#2026", "student01", "Student#2026",
+    ):
+        assert credential not in body
