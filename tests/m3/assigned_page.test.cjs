@@ -38,7 +38,7 @@ test('loads safe text/Beijing time and posts exactly once with empty object, the
   assert.ok(f.text().includes(row().room_name));
   assert.match(f.text(),/2026-11-19 00:00:00（北京时间）/);
   assert.match(f.text(),/开始：未记录/);
-  assert.equal(nodes(f.e['assigned-content']).find(n=>n.tag==='a').href,'/m3/orders/41');
+  assert.equal(nodes(f.e['assigned-content']).find(n=>n.tag==='a').href,'/m3/orders/41?from=assigned');
   const button=f.buttons()[0]; const sending=button.listeners.click(); await button.listeners.click();
   assert.equal(posts,1); assert.equal(button.disabled,true); assert.equal(f.e['assigned-status'].disabled,true);
   finish(success()); await sending;

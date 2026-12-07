@@ -37,7 +37,7 @@
         row.append(element("p",`${label(categories,item.fault_type)} · ${label(states,item.status)}`));
         for(const [field,name] of [["created_at","创建"],["assigned_at","派单"],["started_at","开始"],["completed_at","完工"],["updated_at","更新"]])
           row.append(element("p",`${name}：${beijingTime(item[field])}`));
-        const detail=element("a","查看详情"); detail.href=`/m3/orders/${item.id}`; row.append(detail);
+        const detail=element("a","查看详情"); detail.href=`/m3/orders/${item.id}?from=assigned`; row.append(detail);
         if(item.status==="ASSIGNED" && item.can_start) {
           const button=element("button",`开始维修 #${item.id}`); button.type="button";
           button.addEventListener("click",()=>start(item.id)); buttons.push([button,item.id]); row.append(button);
