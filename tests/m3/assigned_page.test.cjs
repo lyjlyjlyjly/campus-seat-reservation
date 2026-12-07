@@ -55,6 +55,19 @@ test('read-only and in-repair records offer details without a start action',asyn
   assert.equal(nodes(f.e['assigned-content']).filter(n=>n.tag==='a').length,2);
 });
 
+test('M3-R05 completed assigned orders remain visible as read-only history',async()=>{
+  const f=fixture(async()=>list([
+    row({id:42,status:'DONE',can_start:false,can_complete:false,completed_at:'2026-11-18T18:00:00Z'}),
+    row({id:41,status:'ASSIGNED'}),
+  ]));
+  await f.app.ready;
+  assert.equal(f.e['assigned-message'].textContent,'本人受理工单已加载。');
+  assert.match(f.text(),/已完成/);
+  assert.equal(nodes(f.e['assigned-content']).filter(n=>n.tag==='a').length,2);
+  assert.equal(f.buttons().length,1);
+  assert.equal(nodes(f.e['assigned-content']).find(n=>n.tag==='a').href,'/m3/orders/42?from=assigned');
+});
+
 test('in-repair records with permission offer completion and post exactly once',async()=>{
   let finish,posts=0;
   const f=fixture(async(url,opts)=>{
@@ -182,8 +195,11 @@ test('conflict refresh losing authorization clears links and does not refill sta
 });
 
 test('read network/invalid body leaves no private actions and permits a manual reload',async()=>{
-  for(const mode of ['network','shape']) {
-    const f=fixture(async()=>{ if(mode==='network') throw new Error('offline'); return list([row({id:'41'})]); });
+  for(const mode of ['network','shape','state']) {
+    const f=fixture(async()=>{
+      if(mode==='network') throw new Error('offline');
+      return list([row(mode==='shape'?{id:'41'}:{status:'UNKNOWN'})]);
+    });
     await f.app.ready;
     assert.equal(f.e['assigned-content'].children.length,0);
     assert.equal(f.e['assigned-message'].dataset.kind,'error');

@@ -2,7 +2,7 @@
 (() => {
   const {beijingTime} = typeof module !== "undefined" && module.exports ? require("./time.js") : window.M3Time;
   const categories = {ELECTRICAL:"电气故障", WATER:"给排水故障", FURNITURE:"家具故障", OTHER:"其他故障"};
-  const states = {ASSIGNED:"已派单", IN_REPAIR:"维修中", PENDING_ACCEPTANCE:"待验收"};
+  const states = {ASSIGNED:"已派单", IN_REPAIR:"维修中", PENDING_ACCEPTANCE:"待验收", DONE:"已完成"};
   const label = (map, key) => Object.prototype.hasOwnProperty.call(map,key) ? map[key] : "未知";
   const validId = id => Number.isSafeInteger(id) && id > 0;
 
@@ -62,7 +62,7 @@
         if(!Array.isArray(data?.items) || data.total!==data.items.length || !data.items.every(item=>
           validId(item.id) && typeof item.room_name==="string" && typeof item.can_start==="boolean" &&
           typeof item.can_complete==="boolean" &&
-          ["ASSIGNED","IN_REPAIR","PENDING_ACCEPTANCE"].includes(item.status) && (!status.value || item.status===status.value))) throw new Error("Invalid list");
+          ["ASSIGNED","IN_REPAIR","PENDING_ACCEPTANCE","DONE"].includes(item.status) && (!status.value || item.status===status.value))) throw new Error("Invalid list");
         items=data.items; render();
         if(!keepMessage) say(uncertain.size ? "本人受理工单已更新。" : "本人受理工单已加载。");
       } catch(_) { clearPrivate(); say("无法加载工单，请检查网络后重新查询。","error"); }
