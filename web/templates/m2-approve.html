@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>审批台 · 校园资源服务平台</title>
   <link rel="stylesheet" href="/assets/m2.css">
+  <link rel="stylesheet" href="/assets/site-shell.css">
 </head>
 <body data-page="approve">
+  <div data-site-shell></div>
   <header class="m2">
     <h1>教室借用审批台</h1>
-    <p><a href="/m2/apply">申请页</a> · <a href="/m2/login">切换账号</a> · <a id="role-management-link" href="/m2/auth/roles/page" hidden>角色权限设置</a> · <a id="audit-link" href="/m2/audit" hidden>操作审计</a></p>
   </header>
   <main class="m2">
     <section class="card">
@@ -21,7 +22,7 @@
       <p id="approve-feedback" class="feedback" role="status"></p>
     </section>
   </main>
+  <script src="/assets/site-shell.js"></script>
   <script src="/assets/m2.js"></script>
-  <script src="/assets/d/auth/admin-nav.js"></script>
 </body>
 </html>
