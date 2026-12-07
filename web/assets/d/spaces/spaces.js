@@ -2,25 +2,25 @@
   const api = "/d/spaces";
   const configs = {
     buildings: {
-      title: "楼宇", description: "登记楼宇并为房间指定归属。",
+      title: "楼宇",
       columns: [["code", "编码"], ["name", "名称"], ["is_active", "状态"]],
       create: [["code", "编码", "text"], ["name", "名称", "text"]],
       edit: [["name", "名称", "text"]],
     },
     departments: {
-      title: "院系", description: "维护可关联到房间的院系目录。",
+      title: "院系",
       columns: [["code", "编码"], ["name", "名称"], ["is_active", "状态"]],
       create: [["code", "编码", "text"], ["name", "名称", "text"]],
       edit: [["name", "名称", "text"]],
     },
     rooms: {
-      title: "房间", description: "维护房间类型、所属楼宇、院系和容量。",
+      title: "房间",
       columns: [["name", "名称"], ["building_name", "楼宇"], ["room_type", "类型"], ["department_name", "院系"], ["capacity", "容量"], ["is_active", "状态"]],
       create: [["name", "名称", "text"], ["capacity", "容量", "number"], ["building_id", "楼宇", "building"], ["room_type", "类型编码", "text"], ["department_code", "院系（可空）", "department"]],
       edit: [["name", "名称", "text"], ["capacity", "容量", "number"], ["building_id", "楼宇", "building"], ["room_type", "类型编码", "text"], ["department_code", "院系（可空）", "department"], ["is_active", "启用", "checkbox"]],
     },
     seats: {
-      title: "座位", description: "维护房间内唯一编号、位置、插座属性和启用状态。",
+      title: "座位",
       columns: [["room_name", "房间"], ["label", "编号"], ["location", "位置"], ["has_power", "插座"], ["is_active", "状态"]],
       create: [["room_id", "房间", "room"], ["label", "编号", "text"], ["location", "位置", "text"], ["has_power", "有插座", "checkbox"]],
       edit: [["label", "编号", "text"], ["location", "位置", "text"], ["has_power", "有插座", "checkbox"], ["is_active", "启用", "checkbox"]],
@@ -157,7 +157,6 @@
   async function load() {
     const config = configs[resource];
     document.querySelector("#resource-title").textContent = config.title;
-    document.querySelector("#resource-description").textContent = config.description;
     tableHead.replaceChildren();
     const header = document.createElement("tr");
     for (const [, label] of config.columns) addCell(header, label);

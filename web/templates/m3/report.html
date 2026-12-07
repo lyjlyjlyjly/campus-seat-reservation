@@ -12,11 +12,10 @@
   <main class="page m3-report">
     <nav aria-label="报修导航"><a href="/">← 返回首页</a><a href="/m3/my-orders">我的工单</a><a href="/m3/dispatch">管理派单</a><a href="/m3/assigned">我受理的工单</a></nav>
     <p class="eyebrow">M3 · 物业报修</p>
-    <h1>告诉我们，哪里需要维修</h1>
-    <p class="intro">请选择房间，也可以补充具体座位位置，并描述故障，帮助维修人员了解现场情况。</p>
+    <h1>新建报修</h1>
     <section class="module" aria-labelledby="form-heading">
       <h2 id="form-heading">新建报修</h2>
-      <p id="report-message" class="report-message" role="status" aria-live="polite">正在检查报修服务并加载房间…</p>
+      <p id="report-message" class="report-message" role="status" aria-live="polite">正在加载房间…</p>
       <a id="created-order-link" hidden>查看本次工单详情</a>
       <a id="report-login" href="/m2/login" hidden>前往登录</a>
       <button id="reload-rooms" type="button" class="secondary">重新加载房间</button>
@@ -25,15 +24,13 @@
         <fieldset id="report-fields" disabled>
           <legend class="sr-only">报修信息</legend>
           <label for="room-id">报修房间</label>
-          <select id="room-id" name="room_id" required aria-describedby="room-help">
+          <select id="room-id" name="room_id" required>
             <option value="">请先加载房间</option>
           </select>
-          <p class="help" id="room-help">停借房间仍可报修，列表中会标注停借状态。未选座位时按房间报修。</p>
           <label for="seat-id">报修座位（可选）</label>
-          <select id="seat-id" name="seat_id" aria-describedby="seat-help" disabled>
+          <select id="seat-id" name="seat_id" disabled>
             <option value="">不指定座位（房间级报修）</option>
           </select>
-          <p class="help" id="seat-help">选择座位后，维修人员可查看座位标签和位置。</p>
           <label for="fault-type">故障分类</label>
           <select id="fault-type" name="fault_type" required>
             <option value="">请选择故障分类</option>
@@ -43,14 +40,12 @@
             <option value="OTHER">其他故障</option>
           </select>
           <label for="description">故障描述</label>
-          <textarea id="description" name="description" rows="6" required aria-describedby="description-help description-count" placeholder="例如：教室第一排左侧灯管持续闪烁，上课时影响照明。"></textarea>
-          <p class="help" id="description-help">去除首尾空白后 1–1000 个 Unicode 字符，保留内部空格与换行；不支持 U+0000。</p>
-          <p class="character-count" id="description-count" aria-live="polite">0 / 1000 字符</p>
+          <textarea id="description" name="description" rows="6" required aria-describedby="description-count"></textarea>
+          <p class="character-count" id="description-count" aria-live="polite">0 / 1000 字</p>
           <button id="submit-report" type="submit" disabled>提交报修</button>
         </fieldset>
       </form>
     </section>
-    <footer><p>提交成功后会在本页显示工单编号。网络结果不明时请先核实，避免重复报修。</p></footer>
   </main>
 </body>
 </html>

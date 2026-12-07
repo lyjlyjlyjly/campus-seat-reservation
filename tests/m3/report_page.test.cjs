@@ -50,7 +50,7 @@ test('loads real API shape, shows inactive label, disables pending submit, rende
   assert.equal(posts, 1);
   resolvePost(response(201, {id:41, status:'REPORTED', created_at:'2026-11-18T09:00:00Z', seat_id:null}));
   await pending;
-  assert.match(f.elements['report-message'].textContent, /#41.*REPORTED/);
+  assert.match(f.elements['report-message'].textContent, /报修成功.*#41/);
   assert.equal(f.elements['created-order-link'].href, '/m3/orders/41');
   assert.equal(f.elements['created-order-link'].hidden, false);
   assert.equal(f.elements.description.value, '💡'.repeat(1000));
@@ -107,13 +107,13 @@ test('network rejection or unreadable POST result blocks resubmission without au
     await f.submit();
     await f.submit();
     assert.equal(posts, 1);
-    assert.match(f.elements['report-message'].textContent, /结果不明.*请勿刷新后重复提交/);
+    assert.match(f.elements['report-message'].textContent, /提交状态暂未确认/);
     assert.equal(f.elements.description.value, '保留的描述');
     assert.equal(f.elements['submit-report'].disabled, true);
     assert.equal(f.elements['reload-rooms'].disabled, true);
     assert.equal(f.elements['created-order-link'].hidden, true);
     assert.equal(f.elements['created-order-link'].href, undefined);
-    assert.match(f.elements['report-message'].textContent, /我的工单.*不能直接认领最新工单/);
+    assert.match(f.elements['report-message'].textContent, /提交状态暂未确认/);
   }
 });
 

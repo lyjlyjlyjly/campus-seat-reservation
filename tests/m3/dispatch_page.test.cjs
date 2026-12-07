@@ -119,7 +119,7 @@ test('empty queue or no qualified people are readable normal states with disable
     const f=fixture(async url=>url==='/m3/repairers' ? candidates(empty==='people'?[]:undefined) : queue(empty==='queue'?[]:undefined));
     await f.page.ready;
     assert.equal(f.e['submit-assignment'].disabled,true);
-    assert.match(f.e[empty==='people'?'repairers-message':'queue-message'].textContent,empty==='people'?/暂无合法维修人员/:/暂无工单/);
+    assert.match(f.e[empty==='people'?'repairers-message':'queue-message'].textContent,empty==='people'?/暂无可选维修人员/:/暂无工单/);
   }
 });
 
@@ -176,7 +176,7 @@ test('422 reloads candidates after qualification change and retains refusal mess
   await f.page.ready; f.select(); await f.submit();
   assert.equal(posts,1); assert.equal(peopleReads,2); assert.equal(queueReads,1);
   assert.equal(f.e['dispatch-message'].textContent,'所选人员已失去资格');
-  assert.match(f.e['repairers-message'].textContent,/暂无合法维修人员/);
+  assert.match(f.e['repairers-message'].textContent,/暂无可选维修人员/);
 });
 
 test('unknown POST result never claims success or failure, even after manual read refresh',async()=>{
@@ -191,7 +191,7 @@ test('unknown POST result never claims success or failure, even after manual rea
       return response(200,{});
     });
     await f.page.ready; f.select(); await f.submit(); await f.submit();
-    assert.equal(posts,1); assert.match(f.e['dispatch-message'].textContent,/结果不明/);
+    assert.equal(posts,1); assert.match(f.e['dispatch-message'].textContent,/派单状态暂未确认/);
     assert.equal(f.e['assignment-detail'].href,'/m3/orders/41');
     await f.reload(); f.select(); await f.submit();
     assert.equal(posts,1); assert.equal(f.e['submit-assignment'].disabled,true);
