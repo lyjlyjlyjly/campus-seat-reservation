@@ -222,7 +222,7 @@ test('unknown acceptance result is not retried and asks for manual reload', asyn
   await button.listeners.click();
   assert.equal(calls, 2);
   assert.equal(f.elements['orders-message'].dataset.kind, 'error');
-  assert.match(f.elements['orders-message'].textContent, /结果不明/);
+  assert.match(f.elements['orders-message'].textContent, /验收状态暂未确认/);
   await button.listeners.click();
   assert.equal(calls, 2);
 });
@@ -253,7 +253,7 @@ test('network or malformed responses show failure, never success/empty or automa
     await f.page.ready;
     assert.equal(calls, 1);
     assert.equal(f.elements['orders-message'].dataset.kind, 'error');
-    assert.match(f.elements['orders-message'].textContent, /手动重新加载/);
+    assert.match(f.elements['orders-message'].textContent, /工单加载失败/);
     assert.equal(f.elements['orders-content'].children.length, 0);
     assert.equal(f.elements['reload-orders'].disabled, false);
   }

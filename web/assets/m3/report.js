@@ -25,17 +25,14 @@
     };
     function updateCount() {
       const length = characterCount(description.value);
-      count.textContent = `${length} / 1000 字符（去除首尾空白后）`;
+      count.textContent = `${length} / 1000 字`;
       const invalid = length < 1 || length > 1000 || description.value.includes("\u0000");
       count.dataset.invalid = String(invalid);
-      description.setCustomValidity(invalid ? "请输入 1–1000 个 Unicode 字符，不含 U+0000。" : "");
+      description.setCustomValidity(invalid ? "请输入 1–1000 个字符。" : "");
     }
     function showError(response, data) {
       say(data.message);
       login.hidden = !(response.status === 401 && form.dataset.loginAvailable === "true");
-      if (response.status === 401 && login.hidden) {
-        say(`${data.message}。登录入口尚未接入，当前暂不可提交。`);
-      }
     }
     async function loadRooms() {
       if (pending || uncertain || completed) return;
@@ -43,12 +40,12 @@
       login.hidden = true;
       sync();
       reload.disabled = true;
-      say("正在加载可报修房间…", "info");
+      say("正在加载房间…", "info");
       try {
         const response = await fetcher("/m3/rooms", { credentials: "same-origin", cache: "no-store" });
         const data = await response.json();
         if (!response.ok) {
-          showError(response, { message: typeof data.message === "string" ? data.message : "房间加载失败，当前暂不可提交。" });
+          showError(response, { message: typeof data.message === "string" ? data.message : "房间加载失败。" });
           return;
         }
         if (!Array.isArray(data.items)) throw new Error("Invalid room response");
@@ -69,9 +66,9 @@
           room.append(option);
         }
         ready = data.items.length > 0;
-        say(ready ? "房间已加载，请填写报修信息。" : "暂无可报修房间，当前暂不可提交。", "info");
+        say(ready ? "房间已加载。" : "暂无可报修房间。", ready ? "success" : "error");
       } catch (_) {
-        say("无法加载房间，请检查网络后手动重新加载。当前暂不可提交。");
+        say("房间加载失败，请重试。");
       } finally { sync(); }
     }
     async function loadSeats() {
@@ -108,14 +105,14 @@
           seat.append(option);
         }
       } catch (_) {
-        if (requestId === seatLoad) say("暂时无法加载座位；仍可按房间提交报修。", "info");
+        if (requestId === seatLoad) say("座位加载失败。");
       } finally {
         if (requestId === seatLoad) seat.disabled = !ready || pending || uncertain || completed || !room.value;
       }
     }
     function unknownResult() {
       uncertain = true;
-      say("提交结果不明，工单可能已经生成。输入已保留；请联系工作人员核实，请勿刷新后重复提交。可前往“我的工单”核对描述和时间，不能直接认领最新工单。本接口不保证重复请求只创建一次。");
+      say("提交状态暂未确认。");
     }
     async function send(event) {
       event.preventDefault();
@@ -129,7 +126,7 @@
       pending = true;
       login.hidden = true;
       sync();
-      say("正在提交报修，请勿重复操作…", "info");
+      say("正在提交报修…", "info");
       try {
         const response = await fetcher("/m3/work-orders", {
           method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
@@ -141,7 +138,7 @@
           completed = true;
           detailLink.href = `/m3/orders/${data.id}`;
           detailLink.hidden = false;
-          say(`报修成功！工单编号 #${data.id}${data.seat_label ? `，座位 ${data.seat_label}` : ""}，状态 REPORTED（已报修）。创建时间：${data.created_at}`, "success");
+          say(`报修成功，工单编号 #${data.id}${data.seat_label ? `，座位 ${data.seat_label}` : ""}。`, "success");
         } else if (!response.ok && typeof data.error === "string" && typeof data.message === "string" && response.status < 500) {
           showError(response, data);
           if (response.status === 401 || response.status === 403) ready = false;

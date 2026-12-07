@@ -24,7 +24,6 @@
       if([401,403,503].includes(response.status)) clearPrivate();
       say(typeof data?.message==="string" ? data.message : "服务暂不可用，请重新查询。","error");
       login.hidden=!(response.status===401 && page.dataset.loginAvailable==="true");
-      if(response.status===401 && login.hidden) say(message.textContent+"。登录入口尚未接入。","error");
     }
     function render() {
       content.replaceChildren(); buttons=[];
@@ -65,17 +64,17 @@
           typeof item.can_complete==="boolean" &&
           ["ASSIGNED","IN_REPAIR","PENDING_ACCEPTANCE"].includes(item.status) && (!status.value || item.status===status.value))) throw new Error("Invalid list");
         items=data.items; render();
-        if(!keepMessage) say(uncertain.size ? "已重新查询，请根据当前状态核实上次操作；本页不会重复发送结果不明的请求。" : "本人受理工单已加载。");
+        if(!keepMessage) say(uncertain.size ? "本人受理工单已更新。" : "本人受理工单已加载。");
       } catch(_) { clearPrivate(); say("无法加载工单，请检查网络后重新查询。","error"); }
       finally { loading=false; sync(); }
     }
     function unknown(id, action) {
       uncertain.add(id);
-      say(`工单 #${id} 的${action}结果不明，可能已提交。请重新查询核实；本页不会重发，也不认定成功或失败。`,"error");
+      say(`工单 #${id} 的${action}状态暂未确认。`,"error");
     }
     async function start(id) {
       if(pending||loading||uncertain.has(id)||!items.some(item=>item.id===id && item.status==="ASSIGNED" && item.can_start)) return;
-      pending=true; login.hidden=true; sync(); say(`正在开始维修 #${id}，请勿重复操作…`);
+      pending=true; login.hidden=true; sync(); say(`正在开始维修 #${id}…`);
       try {
         const response=await fetcher(`/m3/work-orders/${id}/start`,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});
         const data=await response.json();
@@ -85,7 +84,7 @@
           render(); say(`工单 #${id} 已开始维修，开始时间：${beijingTime(data.started_at)}`,"success");
         } else if(!response.ok && response.status<500 && typeof data?.error==="string" && typeof data.message==="string") {
           error(response,data);
-          if(response.status===409) { say("工单状态已变化，请核对重新查询的当前状态。","error"); await load(true); }
+          if(response.status===409) { say("工单状态已变化。","error"); await load(true); }
           else if(response.status===404) await load(true);
         } else if(response.status===503 && ["database_busy","auth_unavailable","schema_unavailable","storage_unavailable","dependency_unavailable"].includes(data?.error)) {
           error(response,data);
@@ -95,7 +94,7 @@
     }
     async function complete(id) {
       if(pending||loading||uncertain.has(id)||!items.some(item=>item.id===id && item.status==="IN_REPAIR" && item.can_complete)) return;
-      pending=true; login.hidden=true; sync(); say(`正在提交完工 #${id}，请勿重复操作…`);
+      pending=true; login.hidden=true; sync(); say(`正在提交完工 #${id}…`);
       try {
         const response=await fetcher(`/m3/work-orders/${id}/complete`,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});
         const data=await response.json();
@@ -105,7 +104,7 @@
           render(); say(`工单 #${id} 已提交完工，等待报修人验收；完工时间：${beijingTime(data.completed_at)}`,"success");
         } else if(!response.ok && response.status<500 && typeof data?.error==="string" && typeof data.message==="string") {
           error(response,data);
-          if(response.status===409) { say("工单状态已变化，请核对重新查询的当前状态。","error"); await load(true); }
+          if(response.status===409) { say("工单状态已变化。","error"); await load(true); }
           else if(response.status===404) await load(true);
         } else if(response.status===503 && ["database_busy","auth_unavailable","schema_unavailable","storage_unavailable","dependency_unavailable"].includes(data?.error)) {
           error(response,data);

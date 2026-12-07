@@ -14,7 +14,6 @@
     <nav aria-label="报修导航"><a href="/m3/report">新建报修</a><a href="/m3/my-orders">我的工单</a><a href="/m3/dispatch">管理派单</a></nav>
     <p class="eyebrow">M3 · 物业报修</p>
     <h1>我受理的工单</h1>
-    <p class="intro">这里只显示实际指派给本人的房间工单。开始维修与提交完工需要单独授权，按钮显示不代表提交时一定可操作。</p>
     <p id="assigned-message" class="orders-message" role="status" aria-live="polite">正在加载本人受理工单…</p>
     <a id="assigned-login" href="/m2/login" hidden>前往登录</a>
     <section class="module" aria-label="本人受理列表">
@@ -22,9 +21,8 @@
       <select id="assigned-status"><option value="">全部</option><option value="ASSIGNED">已派单</option><option value="IN_REPAIR">维修中</option><option value="PENDING_ACCEPTANCE">待验收</option></select>
       <button id="reload-assigned" type="button">重新查询</button>
       <div id="assigned-content"></div>
-      <noscript><p>请启用 JavaScript 以读取工单；未启用时不提供操作按钮。</p></noscript>
+      <noscript><p>此页面需要启用 JavaScript。</p></noscript>
     </section>
-    <footer><p>时间均为北京时间。操作结果不明时请重新查询核实，不要重复发送请求。本页提供开始维修与提交完工；报修人验收与评价由报修人另行发起。</p></footer>
   </main>
 </body>
 </html>

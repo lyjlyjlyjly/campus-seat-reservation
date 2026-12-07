@@ -95,7 +95,7 @@ test('completion result unknown never auto retries and blocks the row',async()=>
   });
   await f.app.ready; const button=f.buttons()[0]; await button.listeners.click(); await button.listeners.click();
   assert.equal(posts,1); assert.equal(button.disabled,true);
-  assert.match(f.e['assigned-message'].textContent,/提交完工结果不明/);
+  assert.match(f.e['assigned-message'].textContent,/提交完工状态暂未确认/);
 });
 
 test('empty list/filter and successful start remove item from ASSIGNED view',async()=>{
@@ -163,10 +163,10 @@ test('unknown network/json/server/shape result never auto retries, including aft
     });
     await f.app.ready; const button=f.buttons()[0]; await button.listeners.click(); await button.listeners.click();
     assert.equal(posts,1); assert.equal(button.disabled,true);
-    assert.match(f.e['assigned-message'].textContent,/结果不明/);
+    assert.match(f.e['assigned-message'].textContent,/开始维修状态暂未确认/);
     await f.reload(); await f.buttons()[0].listeners.click();
     assert.equal(posts,1); assert.equal(f.buttons()[0].disabled,true);
-    assert.match(f.e['assigned-message'].textContent,/核实上次操作/);
+    assert.match(f.e['assigned-message'].textContent,/本人受理工单已更新/);
   }
 });
 

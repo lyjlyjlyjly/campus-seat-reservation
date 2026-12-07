@@ -92,7 +92,7 @@
     }
     function unknown() {
       uncertain = true;
-      say("验收结果不明，可能已提交。请手动重新加载核实；本页不会重复发送。", "error");
+      say("验收状态暂未确认。", "error");
     }
     async function load(keepMessage = false) {
       if (loading) return false;
@@ -109,7 +109,6 @@
         if (!response.ok) {
           say(typeof data.message === "string" ? data.message : "工单读取失败，请稍后重试。", "error");
           login.hidden = !(response.status === 401 && page.dataset.loginAvailable === "true");
-          if (response.status === 401 && login.hidden) say(`${message.textContent}。登录入口尚未接入。`, "error");
           return false;
         }
         uncertain = false;
@@ -123,7 +122,7 @@
         return true;
       } catch (_) {
         content.replaceChildren();
-        say("无法读取工单，请检查网络或稍后手动重新加载。", "error");
+        say("工单加载失败，请重试。", "error");
         return false;
       } finally {
         loading = false;
@@ -156,11 +155,10 @@
           const refreshed = await load(true);
           say(refreshed
             ? (action === "accept" ? "验收已通过，工单已完成。" : "已驳回返修，工单回到维修中。")
-            : "操作可能已提交，但重新加载失败，请手动刷新核实。", refreshed ? "success" : "error");
+            : "操作状态暂未确认。", refreshed ? "success" : "error");
         } else if (!response.ok && response.status < 500 && typeof data?.error === "string" && typeof data.message === "string") {
           say(data.message, "error");
           login.hidden = !(response.status === 401 && page.dataset.loginAvailable === "true");
-          if (response.status === 401 && login.hidden) say(`${message.textContent}。登录入口尚未接入。`, "error");
           if (response.status === 409 || response.status === 404) await load(true);
         } else if (response.status === 503 && ["database_busy", "auth_unavailable", "schema_unavailable", "storage_unavailable", "dependency_unavailable"].includes(data?.error)) {
           say(typeof data.message === "string" ? data.message : "服务暂不可用，请稍后重试。", "error");

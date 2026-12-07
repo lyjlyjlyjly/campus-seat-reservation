@@ -37,9 +37,8 @@
     }
     function showError(response, data) {
       if ([401, 403, 503].includes(response.status)) clearPrivate();
-      say(typeof data?.message === "string" ? data.message : "派单服务暂不可用，请手动刷新。", "error");
+      say(typeof data?.message === "string" ? data.message : "派单服务暂不可用。", "error");
       login.hidden = !(response.status === 401 && page.dataset.loginAvailable === "true");
-      if (response.status === 401 && login.hidden) say(`${message.textContent}。登录入口尚未接入。`, "error");
     }
     function options(select, values, placeholder, describe) {
       select.replaceChildren();
@@ -52,9 +51,9 @@
         ? people.filter(person => person.id !== selectedOrder.assigned_to)
         : people;
       options(target, availablePeople, "请选择维修人员", person => `${person.display_name}（#${person.id}）`);
-      if (!people.length) repairersMessage.textContent = "暂无合法维修人员，暂不可派单。";
-      else if (status.value === "ASSIGNED" && selectedOrder && !availablePeople.length) repairersMessage.textContent = "当前没有其他具备维修资格的人员。";
-      else repairersMessage.textContent = `当前有 ${availablePeople.length} 名可选维修人员；提交时会重新核验资格。`;
+      if (!people.length) repairersMessage.textContent = "暂无可选维修人员。";
+      else if (status.value === "ASSIGNED" && selectedOrder && !availablePeople.length) repairersMessage.textContent = "当前没有其他可选维修人员。";
+      else repairersMessage.textContent = `当前有 ${availablePeople.length} 名可选维修人员。`;
       sync();
     }
     function render() {
@@ -110,16 +109,16 @@
         }
         render();
         if (uncertain && queueReady && peopleReady) { detail.href = `/m3/orders/${uncertainOrderId}`; detail.hidden = false; }
-        if (!keepMessage) say(uncertain ? "上次派单结果仍需打开详情人工核对，本页不会重复提交。" : "管理数据已加载。", uncertain ? "error" : "success");
+        if (!keepMessage) say(uncertain ? "管理数据已更新。" : "管理数据已加载。", uncertain ? "error" : "success");
       } catch (_) {
-        clearPrivate(); say("无法加载管理数据，请检查网络后手动刷新。", "error");
+        clearPrivate(); say("管理数据加载失败，请重试。", "error");
       } finally { loading = false; sync(); }
     }
     function unknownResult(orderId, reassigning) {
       uncertain = true;
       uncertainOrderId = orderId;
       detail.href = `/m3/orders/${orderId}`; detail.hidden = false;
-      say(`${reassigning ? "重新指派" : "派单"}结果不明，可能已提交。请打开该工单详情刷新核实；本页不会自动重发，也不会直接认定成功或失败。`, "error");
+      say(`${reassigning ? "重新指派" : "派单"}状态暂未确认。`, "error");
     }
     async function send(event) {
       event.preventDefault();
@@ -128,9 +127,9 @@
       const reassigning = status.value === "ASSIGNED";
       const selectedOrder = items.find(item => item.id === orderId && item.status === (reassigning ? "ASSIGNED" : "REPORTED"));
       if (!validId(orderId) || !validId(targetId) || !selectedOrder || !availablePeople.some(person => person.id === targetId)) {
-        say(`请选择当前${reassigning ? "已派单工单和其他维修人员" : "待派工单和维修人员"}。`, "error"); return;
+        say("请选择有效的工单和维修人员。", "error"); return;
       }
-      pending = true; detail.hidden = true; sync(); say(`正在提交${reassigning ? "重新指派" : "派单"}，请勿重复操作…`);
+      pending = true; detail.hidden = true; sync(); say(`正在提交${reassigning ? "重新指派" : "派单"}…`);
       try {
         const action = reassigning ? "reassign" : "assign";
         const response = await fetcher(`/m3/work-orders/${orderId}/${action}`, {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({assigned_to:targetId})});
@@ -143,7 +142,7 @@
         } else if (!response.ok && typeof data?.error === "string" && typeof data.message === "string" && response.status < 500) {
           showError(response, data);
           if (response.status === 409) {
-            say("工单状态已变化，请核对刷新后的队列及详情。", "error"); await load("queue", true);
+            say("工单状态已变化。", "error"); await load("queue", true);
             if (queueReady) { detail.href = `/m3/orders/${orderId}`; detail.hidden = false; }
           }
           else if (response.status === 422) await load("people", true);

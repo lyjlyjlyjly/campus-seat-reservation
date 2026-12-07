@@ -47,12 +47,11 @@
       if ([401, 403, 503].includes(response.status)) clearPrivate();
       say(typeof data?.message === "string" ? data.message : "升级记录暂不可用，请稍后重试。", "error");
       login.hidden = !(response.status === 401 && page.dataset.loginAvailable === "true");
-      if (response.status === 401 && login.hidden) say(`${message.textContent} 登录入口尚未接入。`, "error");
     }
     async function load({append = false} = {}) {
       if (loading || (append && !nextBeforeId)) return;
       loading = true; sync();
-      if (!append) { clearPrivate(); say("正在读取超时升级记录…"); }
+      if (!append) { clearPrivate(); say("正在加载超时升级记录…"); }
       const params = new URLSearchParams({limit: "100"});
       if (stage.value) params.set("stage", stage.value);
       if (append) params.set("before_id", String(nextBeforeId));
@@ -70,7 +69,7 @@
         say(items.length ? `已加载 ${items.length} 条超时升级记录。` : "当前筛选下暂无超时升级记录。");
         render();
       } catch {
-        say("网络暂不可用，尚未确认查询结果；可以重新刷新。", "error");
+        say("网络暂不可用。", "error");
       } finally { loading = false; sync(); }
     }
     reload.addEventListener("click", () => load());

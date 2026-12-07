@@ -15,15 +15,14 @@
     <nav aria-label="报修导航"><a href="/m3/report">新建报修</a><a href="/m3/my-orders">我的工单</a><a href="/m3/assigned">我受理的工单</a><a href="/m3/escalations">超时升级记录</a></nav>
     <p class="eyebrow">M3 · 物业报修</p>
     <h1>管理派单</h1>
-    <p class="intro">可为房间或具体座位的报修工单派单，也可在维修开始前为已派单工单更换受理人。</p>
     <p id="dispatch-message" class="orders-message" role="status" aria-live="polite">正在加载管理队列与维修人员…</p>
     <a id="dispatch-login" href="/m2/login" hidden>前往登录</a>
-    <a id="assignment-detail" hidden>打开工单详情核对</a>
+    <a id="assignment-detail" hidden>查看关联工单</a>
     <section class="module" aria-labelledby="queue-title">
       <h2 id="queue-title">工单队列</h2>
       <label for="dispatch-status">工单状态</label>
       <select id="dispatch-status"><option value="REPORTED">已报修</option><option value="ASSIGNED">已派单</option><option value="IN_REPAIR">维修中</option></select>
-      <button id="reload-dispatch" type="button">刷新队列与候选</button>
+      <button id="reload-dispatch" type="button">刷新队列</button>
       <p id="queue-message" role="status"></p>
       <div id="dispatch-content"></div>
     </section>
@@ -38,9 +37,8 @@
           <button id="submit-assignment" type="submit">确认派单</button>
         </fieldset>
       </form>
-      <noscript><p>请启用 JavaScript 以读取队列和派单；未启用时表单保持禁用。</p></noscript>
+      <noscript><p>此页面需要启用 JavaScript。</p></noscript>
     </section>
-    <footer><p>时间以北京时间显示。结果不明时请打开详情核实，不要重复提交。维修开始后不可重新指派；本人开始维修请使用“我受理的工单”。</p></footer>
   </main>
 </body>
 </html>
