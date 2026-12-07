@@ -71,6 +71,24 @@ def test_g2_can_update_m2_and_its_assigned_auth_subdomain(repo):
     assert check_range(root, base, head) == []
 
 
+def test_g2_can_update_root_level_m2_pages_and_assets(repo):
+    root, base = repo
+    head = commit(
+        root,
+        "style(m2): 精简教室借用页面文案",
+        {
+            "web/templates/m2-login.html": "<form></form>\n",
+            "web/templates/m2-apply.html": "<form></form>\n",
+            "web/assets/m2.js": "const page = 'apply';\n",
+            "web/assets/m2.css": "body { color: black; }\n",
+        },
+    )
+
+    errors = check_range(root, base, head, branch="m2/local-063-ui-copy", validate_branch=True)
+
+    assert errors == []
+
+
 def test_g3_can_update_m3_spaces_and_its_migration(repo):
     root, base = repo
     head = commit(

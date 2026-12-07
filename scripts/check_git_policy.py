@@ -25,7 +25,8 @@ GROUP_PREFIXES = {
     "G1": ("app/m1/", "tests/m1/", "web/templates/m1/", "web/assets/m1/", "docs/m1/"),
     "G2": (
         "app/m2/", "tests/m2/", "app/d/auth/", "app/d/audit/", "tests/d/auth/", "tests/d/audit/",
-        "web/templates/m2/", "web/assets/m2/", "web/templates/d/auth/", "web/assets/d/auth/",
+        "web/templates/m2/", "web/templates/m2-", "web/assets/m2/", "web/assets/m2.",
+        "web/templates/d/auth/", "web/assets/d/auth/",
         "web/templates/d/audit/", "web/assets/d/audit/", "docs/m2/", "docs/d/auth/", "docs/d/audit/",
     ),
     "G3": (
