@@ -79,3 +79,30 @@ def test_m3_page_and_assets_are_public_without_broken_login_link(report_client, 
     def future_login():
         return {}
     assert 'data-login-available="true"' in report_client.get("/m3/report").text
+
+
+@pytest.mark.parametrize(("source", "href", "label"), [
+    ("dispatch", "/m3/dispatch", "管理派单"),
+    ("assigned", "/m3/assigned", "我受理的工单"),
+    ("escalations", "/m3/escalations", "超时升级记录"),
+    ("report", "/m3/report", "新建报修"),
+])
+def test_m3_detail_return_is_rendered_from_fixed_source(report_client, source, href, label):
+    response = report_client.get(f"/m3/orders/41?from={source}")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert f'id="order-back-link" href="{href}">← 返回{label}</a>' in response.text
+    assert "{{BACK_" not in response.text
+
+
+def test_m3_detail_return_recovers_same_origin_referrer_but_rejects_external(report_client):
+    origin = str(report_client.base_url).rstrip("/")
+    from_dispatch = report_client.get(
+        "/m3/orders/41", headers={"referer": f"{origin}/m3/dispatch"},
+    )
+    assert 'href="/m3/dispatch">← 返回管理派单</a>' in from_dispatch.text
+    external = report_client.get(
+        "/m3/orders/41?from=https%3A%2F%2Fevil.example",
+        headers={"referer": "https://evil.example/m3/dispatch"},
+    )
+    assert 'href="/m3/my-orders">← 返回我的工单</a>' in external.text
