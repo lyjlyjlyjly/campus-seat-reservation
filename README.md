@@ -13,8 +13,7 @@ Windows PowerShell：
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m app.bootstrap
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+python start.py
 ```
 
 Linux / macOS：
@@ -22,11 +21,10 @@ Linux / macOS：
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m app.bootstrap
-.venv/bin/python -m uvicorn app.main:app --reload
+python3 start.py
 ```
 
-浏览器访问 `http://127.0.0.1:8000/`；`/health` 检查已初始化的 SQLite，`/version` 返回运行版本。数据库缺失或不可用时健康检查返回 503，应先初始化；健康检查不会自动造库，也不检查业务表、账号或权限是否已齐备。
+启动器会优先使用项目的 `.venv`，先运行 SQLite 迁移，再启动 Uvicorn。浏览器访问 `http://127.0.0.1:8000/`；`/health` 检查已初始化的 SQLite，`/version` 返回运行版本。可用 `python start.py --host 0.0.0.0 --port 8000` 调整监听地址和端口。数据库缺失或不可用时健康检查返回 503；健康检查不会检查业务账号或权限是否已齐备。
 
 默认数据库为仓库内 `var/campus.sqlite3`。当前完整迁移链为 V1–V13：V1 建立用户、角色、权限、会话、最小房间与教室申请；V2–V4 建立 M3 工单、权限和完工/验收状态；V5 建立 M1 预约、历史、开放时段及房间级维修占用；V6 建立整教室时段占用；V7–V12 依次增加空间主数据、座位报修字段、院系、M1 权限、M3 超时事件与通用审计；V13 增加带时间区间的座位级占用，初始化后的 schema 版本为 `13`。LOCAL-056 的 V14 提案将为既有无期限维修占用增加座位定位。显式执行 `--seed` 会写入 6 个虚构演示账号与 3 间演示教室。数据库准备状态与演示账号口令见 [数据库说明](database/README.md)，M3 权限接入说明见 [M3 整合交接](docs/m3/INTEGRATION.md)。
 
@@ -40,7 +38,7 @@ python3 -m venv .venv
 | `CAMPUS_VERSION` | `dev` | `/version` 中的 tag 或 commit，便于后续追溯 |
 | `CAMPUS_M2_MAX_BOOKING_HOURS` | `4` | M2 单次申请最长时长；允许 1–4 的整数，非法值会使策略和申请接口返回 503 |
 
-应用读取进程环境变量，不自动加载 `.env`。Windows 可用 `$env:CAMPUS_DATABASE_PATH = 'var/demo.sqlite3'` 设置；切换数据库后应使用相同配置重新初始化和启动。演示种子通过 `python -m app.bootstrap --seed` 显式执行，写入 `database/seed.sql` 中的虚构演示账号与教室（详见 [数据库说明](database/README.md)）。
+应用读取进程环境变量，不自动加载 `.env`。Windows 可用 `$env:CAMPUS_DATABASE_PATH = 'var/demo.sqlite3'` 设置；切换数据库后应使用相同配置重新初始化和启动。启动默认不写入演示数据；仅在本地验收需要时显式运行 `python start.py --seed`。也可单独运行 `python -m app.bootstrap --seed`，写入 `database/seed.sql` 中的虚构演示账号与教室（详见[数据库说明](database/README.md)）。
 
 在已激活的虚拟环境中执行：
 
@@ -56,6 +54,7 @@ python -m pytest tests/test_app.py tests/test_bootstrap.py
 
 ```text
 AGENTS.md                  Agent 执行规则入口
+start.py                   跨平台统一本地启动入口
 .agents/notes/             ADR 理由、提案和生命周期规范
 .github/                   CI、CODEOWNERS、Issue/PR 模板
 app/main.py                单个 FastAPI 应用入口
