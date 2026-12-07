@@ -35,7 +35,7 @@ async function loadRooms() {
 }
 
 function unknownResult() {
-  status.textContent = "提交结果不明。请先到「我的工单」核对房间和描述，再决定是否重试。";
+  status.textContent = "提交状态暂未确认。";
 }
 
 form.addEventListener("submit", async event => {
