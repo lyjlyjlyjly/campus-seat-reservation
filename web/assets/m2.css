@@ -70,6 +70,8 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .feedback[data-kind="ok"] { color: var(--ok); }
 .feedback[data-kind="bad"] { color: var(--bad); }
 .feedback[data-kind="warn"] { color: var(--warn); }
+.auth-notice { padding: .75rem 1rem; border: 1px solid var(--line); border-radius: 6px; background: #f2f4f8; }
+.auth-notice[hidden] { display: none; }
 
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); }
