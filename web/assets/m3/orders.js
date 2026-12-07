@@ -84,6 +84,7 @@
         if (item.can_reject) {
           const rejectButton = element("button", "驳回返修");
           rejectButton.type = "button";
+          rejectButton.className = "danger";
           rejectButton.addEventListener("click", () => act("reject"));
           actions.append(rejectButton);
         }

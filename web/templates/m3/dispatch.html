@@ -7,14 +7,18 @@
   <link rel="stylesheet" href="/assets/styles.css">
   <link rel="stylesheet" href="/assets/m3/orders.css">
   <link rel="stylesheet" href="/assets/m3/dispatch.css">
+  <link rel="stylesheet" href="/assets/site-shell.css">
+  <link rel="stylesheet" href="/assets/m3/navigation.css">
+  <script src="/assets/site-shell.js" defer></script>
   <script src="/assets/m3/time.js" defer></script>
   <script src="/assets/m3/dispatch.js" defer></script>
 </head>
 <body>
   <main id="dispatch-page" class="page m3-orders m3-dispatch" data-login-available="{{LOGIN_AVAILABLE}}">
-    <nav aria-label="报修导航"><a href="/m3/report">新建报修</a><a href="/m3/my-orders">我的工单</a><a href="/m3/assigned">我受理的工单</a><a href="/m3/escalations">超时升级记录</a></nav>
+    <div data-site-shell></div>
     <p class="eyebrow">M3 · 物业报修</p>
     <h1>管理派单</h1>
+    <nav class="m3-nav" aria-label="报修导航"><a href="/m3/report" data-requires-permission="repair:report" hidden>新建报修</a><a href="/m3/my-orders" data-requires-permission="repair:read_own" hidden>我的工单</a><a href="/m3/dispatch" aria-current="page" data-requires-permission="repair:assign" hidden>管理派单</a><a href="/m3/assigned" data-requires-permission="repair:read_assigned" hidden>我受理的工单</a><a href="/m3/escalations" data-requires-permission="repair:assign" hidden>超时升级记录</a></nav>
     <p id="dispatch-message" class="orders-message" role="status" aria-live="polite">正在加载管理队列与维修人员…</p>
     <a id="dispatch-login" href="/m2/login" hidden>前往登录</a>
     <a id="assignment-detail" hidden>查看关联工单</a>
@@ -22,7 +26,7 @@
       <h2 id="queue-title">工单队列</h2>
       <label for="dispatch-status">工单状态</label>
       <select id="dispatch-status"><option value="REPORTED">已报修</option><option value="ASSIGNED">已派单</option><option value="IN_REPAIR">维修中</option></select>
-      <button id="reload-dispatch" type="button">刷新队列</button>
+      <button id="reload-dispatch" class="secondary" type="button">刷新队列</button>
       <p id="queue-message" role="status"></p>
       <div id="dispatch-content"></div>
     </section>
