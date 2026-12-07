@@ -125,7 +125,14 @@ function renderStatus(element, text, needsLogin = false) {
 }
 
 async function request(path, options) {
-  const response = await fetch(`/m1${path}`, { cache: "no-store", ...options });
+  let response;
+  try {
+    response = await fetch(`/m1${path}`, { cache: "no-store", ...options });
+  } catch (_) {
+    const error = new Error("暂时无法连接服务。");
+    error.networkError = true;
+    throw error;
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(extractErrorMessage(data, "请求失败，请检查输入。", response.status));
@@ -142,9 +149,8 @@ async function update(button, status, action, writing = false) {
     status.textContent = await action();
   } catch (error) {
     const needsLogin = error.status === 401;
-    const text = writing && !needsLogin
-      ? `${error.message}。请先刷新「我的预约」核对，再决定是否重试。`
-      : error.message;
+    const resultUnknown = writing && !needsLogin && (error.networkError || error.status >= 500);
+    const text = resultUnknown ? "操作结果暂未确认。" : error.message;
     renderStatus(status, text, needsLogin);
   } finally {
     button.disabled = false;
@@ -268,7 +274,7 @@ search.addEventListener("submit", event => {
     }
     const available = results.filter(seat => seat.status === "AVAILABLE").length;
     return results.length
-      ? `共 ${results.length} 个座位，${available} 个可预约。点击绿色座位卡片即可选座。`
+      ? `共 ${results.length} 个座位，${available} 个可预约。`
       : "没有符合条件的座位。";
   });
 });
