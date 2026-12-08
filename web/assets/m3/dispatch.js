@@ -66,7 +66,7 @@
         row.append(element("p", `${label(categories, item.fault_type)} · ${label(states, item.status)}`));
         row.append(element("p", `创建：${beijingTime(item.created_at)}`));
         if (item.assigned_at != null) row.append(element("p", `派单：${beijingTime(item.assigned_at)} · 受理人 #${item.assigned_to}`));
-        const link = element("a", "查看详情"); link.href = `/m3/orders/${item.id}`; row.append(link); list.append(row);
+        const link = element("a", "查看详情"); link.href = `/m3/orders/${item.id}?from=dispatch`; row.append(link); list.append(row);
       }
       content.append(list);
       queueMessage.textContent = items.length ? `共 ${items.length} 条${label(states, status.value)}工单。` : "当前状态暂无工单。";
@@ -108,7 +108,7 @@
           people = data.items; peopleReady = true;
         }
         render();
-        if (uncertain && queueReady && peopleReady) { detail.href = `/m3/orders/${uncertainOrderId}`; detail.hidden = false; }
+        if (uncertain && queueReady && peopleReady) { detail.href = `/m3/orders/${uncertainOrderId}?from=dispatch`; detail.hidden = false; }
         if (!keepMessage) say(uncertain ? "管理数据已更新。" : "管理数据已加载。", uncertain ? "error" : "success");
       } catch (_) {
         clearPrivate(); say("管理数据加载失败，请重试。", "error");
@@ -117,7 +117,7 @@
     function unknownResult(orderId, reassigning) {
       uncertain = true;
       uncertainOrderId = orderId;
-      detail.href = `/m3/orders/${orderId}`; detail.hidden = false;
+      detail.href = `/m3/orders/${orderId}?from=dispatch`; detail.hidden = false;
       say(`${reassigning ? "重新指派" : "派单"}状态暂未确认。`, "error");
     }
     async function send(event) {
@@ -138,12 +138,12 @@
           say(`工单 #${orderId}${reassigning ? "重新指派" : "派单"}成功，状态为已派单。`, "success");
           await load("queue", true);
           // 授权失效时 load 会清除所有数据，不再重新显示旧的详情入口。
-          if (queueReady) { detail.href = `/m3/orders/${orderId}`; detail.hidden = false; }
+          if (queueReady) { detail.href = `/m3/orders/${orderId}?from=dispatch`; detail.hidden = false; }
         } else if (!response.ok && typeof data?.error === "string" && typeof data.message === "string" && response.status < 500) {
           showError(response, data);
           if (response.status === 409) {
             say("工单状态已变化。", "error"); await load("queue", true);
-            if (queueReady) { detail.href = `/m3/orders/${orderId}`; detail.hidden = false; }
+            if (queueReady) { detail.href = `/m3/orders/${orderId}?from=dispatch`; detail.hidden = false; }
           }
           else if (response.status === 422) await load("people", true);
         } else if (response.status === 503 && data?.error === "database_busy") {

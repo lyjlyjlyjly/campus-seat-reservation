@@ -1,7 +1,11 @@
-.m3-orders { max-width: 900px; padding-top: 32px; }
-.m3-orders .eyebrow { margin-top: 32px; }
-.m3-orders .module { margin-top: 24px; }
-.m3-orders button { font: inherit; padding: 7px 15px; border: 1px solid #245d84; border-radius: 6px; color: #245d84; background: white; cursor: pointer; }
+.m3-orders .eyebrow { margin-top: 0; }
+.m3-orders .module { margin-top: 0; }
+.m3-orders button { font: inherit; padding: 7px 15px; border: 1px solid #245d84; border-radius: 6px; color: white; background: #245d84; cursor: pointer; }
+.m3-orders button:hover:not(:disabled):not(.secondary):not(.danger) { background: #133c5a; }
+.m3-orders button.secondary { border-color: #a7bac8; color: #245d84; background: white; }
+.m3-orders button.secondary:hover:not(:disabled) { background: #eef3f7; }
+.m3-orders button.danger { border-color: #a52828; background: #a52828; color: white; }
+.m3-orders button.danger:hover:not(:disabled) { background: #842020; }
 .m3-orders button:disabled { opacity: .6; cursor: wait; }
 .m3-orders button:focus-visible { outline: 3px solid #648dae; outline-offset: 3px; }
 .m3-orders .orders-message { padding: 12px 14px; background: #edf3f8; border-radius: 6px; }

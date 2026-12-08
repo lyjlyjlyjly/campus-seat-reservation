@@ -42,14 +42,14 @@ test('loading and pending submit disable repeats, success refreshes queue and li
   const nodes=f.e['dispatch-content'].children[0].children[0].children;
   assert.equal(nodes[0].textContent,'#41 · '+row().room_name);
   assert.match(nodes[2].textContent,/2026-11-19 04:30:00（北京时间）/);
-  assert.equal(nodes[3].href,'/m3/orders/41'); // 不信任服务端提供的任意 URL。
+  assert.equal(nodes[3].href,'/m3/orders/41?from=dispatch'); // 不信任服务端提供的任意 URL。
   assert.equal(f.e['assigned-to'].children[1].textContent,'<script>alert(1)</script>（#4）');
   f.select(); const sending=f.submit(); await f.submit();
   assert.equal(posts,1); assert.equal(f.e['submit-assignment'].disabled,true);
   assert.equal(f.e['reload-dispatch'].disabled,true);
   resolvePost(success()); await sending;
   assert.equal(reads,2); assert.match(f.e['dispatch-message'].textContent,/派单成功/);
-  assert.equal(f.e['assignment-detail'].href,'/m3/orders/41');
+  assert.equal(f.e['assignment-detail'].href,'/m3/orders/41?from=dispatch');
   assert.equal(f.e['assignment-detail'].hidden,false);
   assert.equal(f.e['submit-assignment'].disabled,true); // 成功后队列为空。
 });
@@ -162,7 +162,7 @@ test('409 refreshes queue and offers detail, without automatically resending',as
   await f.page.ready; f.select(); await f.submit();
   assert.equal(posts,1); assert.equal(reads,2);
   assert.match(f.e['dispatch-message'].textContent,/状态已变化/);
-  assert.equal(f.e['assignment-detail'].href,'/m3/orders/41');
+  assert.equal(f.e['assignment-detail'].href,'/m3/orders/41?from=dispatch');
   assert.equal(f.e['submit-assignment'].disabled,true);
 });
 
@@ -192,7 +192,7 @@ test('unknown POST result never claims success or failure, even after manual rea
     });
     await f.page.ready; f.select(); await f.submit(); await f.submit();
     assert.equal(posts,1); assert.match(f.e['dispatch-message'].textContent,/派单状态暂未确认/);
-    assert.equal(f.e['assignment-detail'].href,'/m3/orders/41');
+    assert.equal(f.e['assignment-detail'].href,'/m3/orders/41?from=dispatch');
     await f.reload(); f.select(); await f.submit();
     assert.equal(posts,1); assert.equal(f.e['submit-assignment'].disabled,true);
     assert.equal(f.e['assignment-detail'].hidden,false);

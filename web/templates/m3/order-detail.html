@@ -6,18 +6,24 @@
   <title>工单详情 · 校园资源服务平台</title>
   <link rel="stylesheet" href="/assets/styles.css">
   <link rel="stylesheet" href="/assets/m3/orders.css">
+  <link rel="stylesheet" href="/assets/site-shell.css">
+  <link rel="stylesheet" href="/assets/m3/navigation.css">
+  <script src="/assets/site-shell.js" defer></script>
   <script src="/assets/m3/time.js" defer></script>
   <script src="/assets/m3/orders.js" defer></script>
+  <script src="/assets/m3/detail-navigation.js" defer></script>
 </head>
 <body>
   <main id="orders-page" class="page m3-orders" data-mode="detail" data-order-id="{{ORDER_ID}}" data-login-available="{{LOGIN_AVAILABLE}}">
-    <nav aria-label="报修导航"><a href="/m3/my-orders">我的工单</a><a href="/m3/report">新建报修</a><a href="/m3/dispatch">管理派单</a><a href="/m3/assigned">我受理的工单</a></nav>
+    <div data-site-shell></div>
     <p class="eyebrow">M3 · 物业报修</p>
     <h1>工单详情</h1>
+    <nav class="m3-nav" aria-label="报修导航"><a href="/m3/report" data-requires-permission="repair:report" hidden>新建报修</a><a href="/m3/my-orders" data-requires-permission="repair:read_own" hidden>我的工单</a><a href="/m3/dispatch" data-requires-permission="repair:assign" hidden>管理派单</a><a href="/m3/assigned" data-requires-permission="repair:read_assigned" hidden>我受理的工单</a><a href="/m3/escalations" data-requires-permission="repair:assign" hidden>超时升级记录</a></nav>
+    <p class="m3-back"><a id="order-back-link" href="/m3/my-orders">← 返回我的工单</a></p>
     <section class="module" aria-label="工单信息">
       <p id="orders-message" class="orders-message" role="status" aria-live="polite">正在加载工单详情…</p>
       <a id="orders-login" href="/m2/login" hidden>前往登录</a>
-      <button id="reload-orders" type="button">重新加载</button>
+      <button id="reload-orders" class="secondary" type="button">刷新详情</button>
       <noscript><p>此页面需要启用 JavaScript。</p></noscript>
       <div id="orders-content"></div>
     </section>

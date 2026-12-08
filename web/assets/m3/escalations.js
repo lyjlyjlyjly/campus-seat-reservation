@@ -36,7 +36,7 @@
         row.append(element("p", `升级记录：${beijingTime(item.escalated_at)}`));
         if (validId(item.repair_order_id)) {
           const link = element("a", "查看工单详情");
-          link.href = `/m3/orders/${item.repair_order_id}`;
+          link.href = `/m3/orders/${item.repair_order_id}?from=escalations`;
           row.append(link);
         }
         list.append(row);

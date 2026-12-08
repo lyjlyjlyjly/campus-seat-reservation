@@ -6,20 +6,24 @@
   <title>我受理的工单 · 校园资源服务平台</title>
   <link rel="stylesheet" href="/assets/styles.css">
   <link rel="stylesheet" href="/assets/m3/orders.css">
+  <link rel="stylesheet" href="/assets/site-shell.css">
+  <link rel="stylesheet" href="/assets/m3/navigation.css">
+  <script src="/assets/site-shell.js" defer></script>
   <script src="/assets/m3/time.js" defer></script>
   <script src="/assets/m3/assigned.js" defer></script>
 </head>
 <body>
   <main id="assigned-page" class="page m3-orders" data-login-available="{{LOGIN_AVAILABLE}}">
-    <nav aria-label="报修导航"><a href="/m3/report">新建报修</a><a href="/m3/my-orders">我的工单</a><a href="/m3/dispatch">管理派单</a></nav>
+    <div data-site-shell></div>
     <p class="eyebrow">M3 · 物业报修</p>
     <h1>我受理的工单</h1>
+    <nav class="m3-nav" aria-label="报修导航"><a href="/m3/report" data-requires-permission="repair:report" hidden>新建报修</a><a href="/m3/my-orders" data-requires-permission="repair:read_own" hidden>我的工单</a><a href="/m3/dispatch" data-requires-permission="repair:assign" hidden>管理派单</a><a href="/m3/assigned" aria-current="page" data-requires-permission="repair:read_assigned" hidden>我受理的工单</a><a href="/m3/escalations" data-requires-permission="repair:assign" hidden>超时升级记录</a></nav>
     <p id="assigned-message" class="orders-message" role="status" aria-live="polite">正在加载本人受理工单…</p>
     <a id="assigned-login" href="/m2/login" hidden>前往登录</a>
     <section class="module" aria-label="本人受理列表">
       <label for="assigned-status">工单状态</label>
       <select id="assigned-status"><option value="">全部</option><option value="ASSIGNED">已派单</option><option value="IN_REPAIR">维修中</option><option value="PENDING_ACCEPTANCE">待验收</option></select>
-      <button id="reload-assigned" type="button">重新查询</button>
+      <button id="reload-assigned" class="secondary" type="button">刷新工单</button>
       <div id="assigned-content"></div>
       <noscript><p>此页面需要启用 JavaScript。</p></noscript>
     </section>

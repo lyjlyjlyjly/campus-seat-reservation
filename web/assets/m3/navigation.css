@@ -1,0 +1,18 @@
+.m3-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin: 1rem 0 1.25rem;
+  padding: .35rem 0 .8rem;
+  border-bottom: 1px solid #d9e3eb;
+}
+.m3-nav a { padding: .4rem .7rem; border-radius: 6px; text-decoration: none; }
+.m3-nav a:hover { background: #eef3f7; }
+.m3-nav a[aria-current="page"] { background: #e8f0f6; color: #173047; font-weight: 700; }
+.m3-nav [hidden] { display: none !important; }
+.m3-back { margin: .3rem 0 1rem; }
+
+@media (max-width: 640px) {
+  .m3-nav { gap: .15rem; }
+  .m3-nav a { padding: .35rem .55rem; }
+}
