@@ -5,11 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>操作审计 · 校园资源服务平台</title>
   <link rel="stylesheet" href="/assets/m2.css">
+  <link rel="stylesheet" href="/assets/site-shell.css">
 </head>
 <body>
+  <div data-site-shell></div>
   <header class="m2">
     <h1>操作审计</h1>
-    <p>仅显示关键管理操作的时间、操作者 ID、动作和对象引用，不包含业务备注或个人资料。<a href="/m2/approve">返回审批台</a> · <a href="/m2/login">切换账号</a></p>
+    <p>仅显示关键管理操作的时间、操作者 ID、动作和对象引用，不包含业务备注或个人资料。</p>
   </header>
   <main class="m2">
     <section class="card" aria-labelledby="audit-heading">
@@ -27,6 +29,7 @@
       </div>
     </section>
   </main>
+  <script src="/assets/site-shell.js" defer></script>
   <script src="/assets/d/audit/events.js" defer></script>
 </body>
 </html>

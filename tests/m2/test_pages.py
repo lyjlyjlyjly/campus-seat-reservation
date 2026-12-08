@@ -27,7 +27,10 @@ def test_pages_are_served_without_login(seeded_client: TestClient):
 
 
 def test_static_assets_are_served(seeded_client: TestClient):
-    for path in ("/assets/m2.js", "/assets/m2.css", "/assets/d/audit/events.js"):
+    for path in (
+        "/assets/m2.js", "/assets/m2.css", "/assets/site-shell.js",
+        "/assets/site-shell.css", "/assets/d/audit/events.js",
+    ):
         response = seeded_client.get(path)
         assert response.status_code == 200, path
         assert len(response.text) > 200, path
@@ -37,7 +40,11 @@ def test_static_assets_are_served(seeded_client: TestClient):
     assert "审批阶段" in approve_page
     assert "一级通过" in approve_script
     assert "二级通过" in approve_script
-    assert 'id="audit-link"' in approve_page
+    assert 'data-site-shell' in approve_page
+    assert '/assets/site-shell.js' in approve_page
+    shell_script = seeded_client.get("/assets/site-shell.js").text
+    assert '"/m2/audit"' in shell_script
+    assert 'role: "admin"' in shell_script
 
 
 def test_m2_r05_cancel_endpoint_documents_allowed_states(seeded_client: TestClient):
