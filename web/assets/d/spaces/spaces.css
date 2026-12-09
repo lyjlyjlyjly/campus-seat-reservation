@@ -35,7 +35,7 @@ h1 { margin: 0; font-size: clamp(28px, 3vw, 32px); line-height: 1.3; }
 .secondary-button { border: 1px solid #c8d5e0; background: #fff; color: #355064; }
 .row-action { border: 1px solid #c8d5e0; background: #fff; color: #245878; padding: 6px 9px; margin-right: 6px; }
 .row-action:hover, .secondary-button:hover { background: #f0f6fa; }
-.row-action:disabled, button:disabled { opacity: .55; cursor: wait; }
+.row-action:disabled, button:disabled { opacity: .55; cursor: not-allowed; }
 .spaces-shell :is(a, button, input, select):focus-visible { outline: 3px solid #648dae; outline-offset: 3px; }
 .record-form { margin: 0 0 22px; padding: 18px; border: 1px solid #d9e3ec; border-radius: 11px; background: #f8fbfd; }
 .record-form h3 { margin: 0 0 14px; }

@@ -5,13 +5,13 @@
       title: "楼宇",
       columns: [["code", "编码"], ["name", "名称"], ["is_active", "状态"]],
       create: [["code", "编码", "text"], ["name", "名称", "text"]],
-      edit: [["name", "名称", "text"]],
+      edit: [["name", "名称", "text"], ["is_active", "启用", "checkbox"]],
     },
     departments: {
       title: "院系",
       columns: [["code", "编码"], ["name", "名称"], ["is_active", "状态"]],
       create: [["code", "编码", "text"], ["name", "名称", "text"]],
-      edit: [["name", "名称", "text"]],
+      edit: [["name", "名称", "text"], ["is_active", "启用", "checkbox"]],
     },
     rooms: {
       title: "房间",
@@ -234,6 +234,7 @@
       if (control.disabled) continue;
       if (control.type === "checkbox") values[control.name] = control.checked;
       else if (["department_code", "building_id"].includes(control.name) && control.value === "") values[control.name] = null;
+      else if (["building_id", "room_id"].includes(control.name)) values[control.name] = Number(control.value);
       else values[control.name] = control.type === "number" ? Number(control.value) : control.value;
     }
     const id = editing ? (editing.id ?? editing.code) : null;
