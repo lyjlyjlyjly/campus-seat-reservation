@@ -3,3 +3,4 @@ fastapi==0.150.0
 uvicorn==0.54.0
 httpx==0.28.1
 pytest==9.1.1
+tzdata==2026.6; sys_platform == "win32"
