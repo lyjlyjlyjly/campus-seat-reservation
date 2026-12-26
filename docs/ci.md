@@ -1,18 +1,18 @@
 # CI 规范与本地检查
 
-当前工作流只有一个 `check` job。配置在 [.github/workflows/ci.yml](../.github/workflows/ci.yml)，本地与 CI 共用 [scripts/ci.py](../scripts/ci.py)。当前没有部署 job、服务器凭据或发布操作。
+[工作流](../.github/workflows/ci.yml)包含 check、deploy-test 和 deploy-prod。本地与 CI 共用 [scripts/ci.py](../scripts/ci.py)。部署条件和环境配置见[发布流程](release-process.md)。PR 和普通功能分支只执行检查。
 
 ## 触发和执行
 
 | 项目 | 约定 |
 |---|---|
 | 自动触发 | 所有分支的 push；指向 main 的 Pull Request |
-| 手动触发 | workflow_dispatch，只运行检查 |
+| 手动触发 | workflow_dispatch 留空仅检查。选择 main 并填写 release_tag 时校验标签、复测目标提交并等待生产环境审批 |
 | 环境 | GitHub 托管 Ubuntu 24.04，Python 3.10 |
 | 权限 | contents: read；checkout 不保留凭据 |
 | 依赖 | 从 requirements.txt 安装；按该文件缓存 pip 下载 |
 | Actions | 官方 checkout/setup-python 固定 commit SHA，注释保留对应版本 |
-| 同一分支多次提交 | 新运行取消旧运行；10 分钟超时 |
+| 同一分支多次提交 | 同一组检查可取消旧检查，检查超时 10 分钟。部署按环境串行，超时 15 分钟，新提交不会取消正在部署的 job |
 | 通过条件 | 所有步骤退出码为 0，没有 continue-on-error 或允许失败的测试 |
 
 每个 clone 安装 `.githooks/pre-push`；hook 能看到一次本地 `git push` 的全部 ref，并拒绝多个非删除 ref。GitHub 为每个更新的 ref 单独触发 push event，CI 检查该 ref 的提交范围、分支和 Conventional Commit；PR CI 检查累计范围、分支、PR 标题和全部提交。GitHub push event 不提供同一条本地命令更新的其他 ref，因此多 ref 检查由本地 hook 完成。CI 检查使用 push event 的 `before/after` 或 PR event 的 `base/head`。推送增量检查会排除已进入默认分支的提交，避免同步主分支时把其模块变更归到功能分支；分支累计检查仍核对相对 main 的最终差异和普通提交路径。merge commit 的标题及其相对第一父提交的导入路径不单独检查。checkout 获取完整历史，用于读取提交路径与基线。
@@ -47,7 +47,7 @@ Windows 未激活环境时用 `.\.venv\Scripts\python.exe` 替代 `python`。模
 
 ## 测试与迁移证据
 
-数据库测试在临时目录建立真实迁移和幂等种子，验证从空库重放、重复执行、失败回滚及版本保护。应用测试通过 TestClient 调用实际路由，并检查 SQLite 不可用时的失败响应。当前仓库没有业务迁移/种子，测试用的样例表不冒充 D-R03 演示数据。
+数据库测试在临时目录建立真实迁移和幂等种子，验证从空库重放、重复执行、失败回滚及版本保护。应用测试通过 TestClient 调用实际路由，并检查 SQLite 不可用时的失败响应。[部署测试](../tests/test_delivery.py)覆盖归档校验、环境限制、WAL 备份与 HTTP 版本检查。
 
 业务代码接入后，每条本轮需求至少关联实现和行为测试，数据初始化测试应覆盖仓库实际迁移/种子。使用真实被测逻辑；不 mock 预约冲突、权限和状态校验本身。每个业务模块的故意破坏实验另在 spec/PR 留下真实失败与恢复证据。
 
