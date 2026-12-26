@@ -58,9 +58,9 @@ jobs:
 
   deploy-test:
     needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/infra/local-078-continuous-delivery'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    environment: cd-probe-bj7ct2uj
+    environment: test
     timeout-minutes: 15
     concurrency:
       group: deploy-test
@@ -69,10 +69,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Reject stale integration deployments
+      - name: Reject stale main deployments
         env:
           GH_TOKEN: ${{ github.token }}
-        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/infra/local-078-continuous-delivery" --jq .sha)" = "$GITHUB_SHA"
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - name: Deploy checked commit
         env:
           DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
