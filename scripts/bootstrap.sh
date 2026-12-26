@@ -11,6 +11,13 @@ hours=${3:-}
 [[ -z $hours || $hours =~ ^[1-9][0-9]{0,5}$ ]] || exit 2
 python3 -c 'import venv, ensurepip, tarfile; assert hasattr(tarfile, "data_filter")'
 systemctl --user show-environment >/dev/null
+if [[ $(loginctl show-user "$(id -un)" -p Linger --value) != yes ]]; then
+    if [[ $env_name != test || ${CAMPUS_EPHEMERAL_TEST:-0} != 1 ]]; then
+        echo 'Persistent deployment requires user linger. Ask the administrator to enable it.' >&2
+        exit 1
+    fi
+    echo 'Temporary test only: services can stop after the last login session ends.' >&2
+fi
 name=campus-seat-$env_name
 base=$HOME/.local/share/$name
 units=$HOME/.config/systemd/user
@@ -56,4 +63,4 @@ if [[ -n $hours ]]; then
     service m3 app.m3.escalation_cli
 fi
 systemctl --user daemon-reload
-echo "Installed $name on loopback port $port. Check loginctl user linger for persistent use."
+echo "Installed $name on loopback port $port."
