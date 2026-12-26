@@ -1,0 +1,9 @@
+[Unit]
+Description=Campus seat @ENV@ @ROLE@ scan
+
+[Timer]
+OnActiveSec=2min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

@@ -71,7 +71,7 @@
 | EXT-01 自然语言业务代理 | 附加项；优先保证主线要求。本轮不建设代理。 | 不做；若改变范围先重审计划 |
 | 仓库骨架与协作规则 | 可启动入口、三组目录、规则和 Note、统一 CI 检查、按三组绘图；实际验收见 spec。 | [SPEC-000](specs/000-repository-bootstrap.md)，待人工验收 |
 | 正式公共层与技术决策 | 真实三组确认，ADR 状态有证据，成员与目录映射可追溯。 | [决策索引](decisions/README.md)，尚待确认 |
-| 测试部署、生产审批与回滚 | 检查后自动部署测试环境；人工发布生产、可追溯版本和数据库备份/回滚演练。 | 本轮延期，见 [发布安排](release-process.md) |
+| 测试部署、生产审批与回滚 | 检查后自动部署测试环境；人工发布生产、可追溯版本和数据库备份/回滚演练。 | [LOCAL-078](specs/LOCAL-078-continuous-delivery.md) 已实现候选工作流、主机脚本和同 schema 故障回退。常驻测试环境、main 合入、生产审批和生产恢复演练待完成，见[发布流程](release-process.md) |
 | schema 演进演示 | 从空库重放真实业务迁移，再展示一次新增版本和兼容性处理。 | V2 增加工单表，V3 增加报修权限映射，V4 重建工单表并增加完工/验收/评价列；LOCAL-023 在不改 schema 的前提下开放 DONE 与评价；空库、V1 与 V3 升级行为见 [LOCAL-016](specs/LOCAL-016-m3-repair-order-migration.md)、[LOCAL-021](specs/LOCAL-021-m3-repair-permissions.md)、[LOCAL-022](specs/LOCAL-022-m3-completion.md)、[LOCAL-023](specs/LOCAL-023-m3-acceptance.md)，课程展示和人工验收仍待完成 |
 | 行为与故意破坏实验 | 每个业务模块有真实测试，至少一次破坏规则导致测试失败并恢复。 | G1 的 [M1-IMPLEMENTATION](specs/M1-IMPLEMENTATION.md)、G2/M3 来源规格均留有历史实验记录；本轮未重做，CI 通过不替代人工验收；基础设施检查和模块 CI 不替代人工验收 |
 
