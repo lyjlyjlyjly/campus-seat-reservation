@@ -1,0 +1,18 @@
+[Unit]
+Description=Campus seat @ENV@ @ROLE@
+ConditionPathExists=%h/.local/share/campus-seat-@ENV@/current/version.env
+
+[Service]
+Type=@TYPE@
+WorkingDirectory=%h/.local/share/campus-seat-@ENV@/current
+EnvironmentFile=%h/.local/share/campus-seat-@ENV@/app.env
+EnvironmentFile=%h/.local/share/campus-seat-@ENV@/current/version.env
+ExecStart=%h/.local/share/campus-seat-@ENV@/current/.venv/bin/python -m @COMMAND@
+Restart=@RESTART@
+RestartSec=5
+NoNewPrivileges=yes
+UMask=0077
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
