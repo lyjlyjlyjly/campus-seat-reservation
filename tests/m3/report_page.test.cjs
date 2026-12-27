@@ -12,18 +12,20 @@ class Element {
   append(element) { this.children.push(element); }
   replaceChildren() { this.children = []; this.value = ''; }
 }
-function fixture(fetcher, loginAvailable = false) {
+function fixture(fetcher, loginAvailable = false, gate = {whenAuthorized: () => Promise.resolve({username: 'test-reporter'})}) {
   const ids = ['report-form','report-fields','room-id','seat-id','fault-type','description','description-count','submit-report','reload-rooms','report-login','report-message','created-order-link'];
   const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
+  elements['submit-report'].disabled = true; // 对应模板里的初始 disabled，身份确认前不能提交。
   elements['report-form'].dataset.loginAvailable = String(loginAvailable);
   elements['report-form'].reportValidity = () => !elements.description.validation;
-  const page = mountReport({getElementById: id => elements[id], createElement: () => new Element()}, fetcher);
+  const page = mountReport({getElementById: id => elements[id], createElement: () => new Element()}, fetcher, gate);
   const fill = text => { elements['room-id'].value = '20'; elements['fault-type'].value = 'OTHER'; elements.description.value = text; elements.description.listeners.input(); };
   const submit = () => elements['report-form'].listeners.submit({preventDefault() {}});
   return {elements, page, fill, submit};
 }
 const response = (status, body) => ({status, ok: status >= 200 && status < 300, json: async () => body});
 const rooms = () => response(200, {items: [{id:20, name:'<img src=x onerror=alert(1)>', is_active:0}]});
+const flush = () => new Promise(resolve => setImmediate(resolve));
 
 test('Unicode count matches Python whitespace semantics and never truncates non-BMP', () => {
   assert.equal(characterCount('\x1c\u0085💡\u3000'), 1);
@@ -135,4 +137,21 @@ test('overlong text blocks POST without slicing and updates visible codepoint co
   assert.equal(posts, 0);
   assert.match(f.elements['description-count'].textContent, /^1001/);
   assert.equal(f.elements.description.value, '💡'.repeat(1001));
+});
+
+test('LOCAL-079 身份未确认或已拒绝时，报修页不读取房间也不绑定提交', async () => {
+  let deniedCalls = 0;
+  const denied = fixture(async () => { deniedCalls += 1; throw new Error('should not fetch'); }, false,
+    {whenAuthorized: () => Promise.resolve(null)});
+  assert.equal(await denied.page.ready, false);
+  assert.equal(deniedCalls, 0);
+  assert.equal(denied.elements['submit-report'].disabled, true);
+
+  let pendingCalls = 0;
+  const pending = fixture(async () => { pendingCalls += 1; throw new Error('should not fetch'); }, false,
+    {whenAuthorized: () => new Promise(() => {})});
+  await flush();
+  await flush();
+  assert.equal(pendingCalls, 0);
+  assert.equal(pending.elements['submit-report'].disabled, true);
 });

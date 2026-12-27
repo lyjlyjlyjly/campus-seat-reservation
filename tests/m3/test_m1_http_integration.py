@@ -162,3 +162,79 @@ def test_m3_r06_real_localhost_http_holds_then_releases_seat(
         base_url, "POST", f"/m3/work-orders/{legacy_order_id}/accept", {"rating": None},
     )
     assert legacy_accepted[0] == 200 and legacy_accepted[1]["status"] == "DONE"
+
+
+def test_m3_r06_room_level_repair_unlists_whole_room_through_acceptance_cycle(
+    database, insert_order, m1_uvicorn_server,
+):
+    """整室维修在维修中、待验收、驳回返修期间一直下架，验收 DONE 后恢复。"""
+    application = m1_uvicorn_server["app"]
+    base_url = m1_uvicorn_server["base_url"]
+    token = m1_uvicorn_server["token"]
+    identity = {"id": 3}
+    application.dependency_overrides[authenticated_reporter] = lambda: identity["id"]
+
+    with connect_database(database) as db:
+        db.executemany(
+            "INSERT INTO app_user (id, username, password_hash, display_name) "
+            "VALUES (?, ?, 'test-only', ?)",
+            [(3, "room_repairer", "维修员"), (4, "room_dispatcher", "派单员")],
+        )
+        db.execute("INSERT INTO user_role SELECT 1, id FROM role WHERE code = 'student'")
+        db.execute("INSERT INTO user_role SELECT 3, id FROM role WHERE code = 'repairer'")
+        db.execute("INSERT INTO user_role SELECT 4, id FROM role WHERE code = 'admin'")
+        db.executemany(
+            "INSERT INTO seat (id, room_id, label, location, has_power) "
+            "VALUES (?, 10, ?, '窗边', 1)",
+            [(101, "01"), (102, "02")],
+        )
+        order_id = insert_order(
+            db, reporter_id=1, room_id=10, seat_id=None, status="ASSIGNED",
+            assigned_to=3, assigned_by=4, assigned_at="2026-12-06T01:00:00Z",
+        )
+
+    order_path = f"/m3/work-orders/{order_id}"
+    start_at = (datetime.now(timezone.utc) + timedelta(days=10)).replace(
+        minute=0, second=0, microsecond=0,
+    )
+    query = "/m1/rooms/10/available-seats?" + urlencode({
+        "start_at": start_at.isoformat(),
+        "end_at": (start_at + timedelta(hours=1)).isoformat(),
+    })
+    assert _request(base_url, "GET", query)[1] == [101, 102]
+
+    started = _request(base_url, "POST", f"{order_path}/start", {})
+    assert started[0] == 200 and started[1]["status"] == "IN_REPAIR"
+    assert _request(base_url, "GET", query)[1] == []
+
+    completed = _request(base_url, "POST", f"{order_path}/complete", {})
+    assert completed[0] == 200 and completed[1]["status"] == "PENDING_ACCEPTANCE"
+    assert _request(base_url, "GET", query)[1] == []
+
+    identity["id"] = 1
+    rejected = _request(base_url, "POST", f"{order_path}/reject", {})
+    assert rejected[0] == 200 and rejected[1]["status"] == "IN_REPAIR"
+    assert _request(base_url, "GET", query)[1] == []
+
+    identity["id"] = 3
+    assert _request(base_url, "POST", f"{order_path}/complete", {})[1]["status"] == "PENDING_ACCEPTANCE"
+    assert _request(base_url, "GET", query)[1] == []
+
+    identity["id"] = 1
+    accepted = _request(base_url, "POST", f"{order_path}/accept", {"rating": None})
+    assert accepted[0] == 200 and accepted[1]["status"] == "DONE"
+    assert _request(base_url, "GET", query)[1] == [101, 102]
+    with connect_database(database, read_only=True) as db:
+        assert db.execute("SELECT room_id, seat_id, released_at FROM m1_maintenance_hold").fetchall()[-1][2] is not None
+        assert db.execute("SELECT seat_id FROM m1_maintenance_hold").fetchall()[-1][0] is None
+
+    # 单座报修只下架指定座位，同室其他座位仍可预约。
+    with connect_database(database) as db:
+        seat_order_id = insert_order(
+            db, reporter_id=1, room_id=10, seat_id=101, status="ASSIGNED",
+            assigned_to=3, assigned_by=4, assigned_at="2026-12-07T01:00:00Z",
+        )
+    identity["id"] = 3
+    seat_started = _request(base_url, "POST", f"/m3/work-orders/{seat_order_id}/start", {})
+    assert seat_started[0] == 200 and seat_started[1]["status"] == "IN_REPAIR"
+    assert _request(base_url, "GET", query)[1] == [102]

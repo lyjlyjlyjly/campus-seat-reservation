@@ -6,7 +6,13 @@
   const normalize = value => value.replace(edges, "");
   const characterCount = value => Array.from(normalize(value)).length;
 
-  function mountReport(doc, fetcher) {
+  function whenAuthorized(siteShell, action) {
+    const shell = siteShell || (typeof window !== "undefined" ? window.SiteShell : null);
+    if (!shell || typeof shell.whenAuthorized !== "function") return Promise.resolve(false);
+    return Promise.resolve(shell.whenAuthorized()).then(identity => identity ? action() : false);
+  }
+
+  function mountReport(doc, fetcher, siteShell) {
     const byId = id => doc.getElementById(id);
     const form = byId("report-form"), fields = byId("report-fields");
     const room = byId("room-id"), seat = byId("seat-id"), category = byId("fault-type"), description = byId("description");
@@ -149,15 +155,19 @@
       } catch (_) { unknownResult(); }
       finally { pending = false; sync(); }
     }
-    description.addEventListener("input", updateCount);
-    form.addEventListener("submit", send);
-    room.addEventListener("change", loadSeats);
-    reload.addEventListener("click", loadRooms);
-    updateCount();
-    sync();
-    return { ready: loadRooms() };
+    return {
+      ready: whenAuthorized(siteShell, () => {
+        description.addEventListener("input", updateCount);
+        form.addEventListener("submit", send);
+        room.addEventListener("change", loadSeats);
+        reload.addEventListener("click", loadRooms);
+        updateCount();
+        sync();
+        return loadRooms();
+      })
+    };
   }
   if (typeof module !== "undefined" && module.exports) {
     module.exports = { normalize, characterCount, mountReport };
-  } else { mountReport(document, window.fetch.bind(window)); }
+  } else { mountReport(document, window.fetch.bind(window), window.SiteShell); }
 })();

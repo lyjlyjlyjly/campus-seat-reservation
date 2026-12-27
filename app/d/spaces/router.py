@@ -3,14 +3,14 @@
 import sqlite3
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
 from app.d.auth.dependencies import current_user
-from app.d.auth.errors import api_error
+from app.d.auth.errors import api_error, html_access_response, is_html_navigation
 from app.d.auth.users import SessionUser
 from app.d.spaces import repository
 
@@ -216,7 +216,13 @@ def _values(model: BaseModel) -> dict:
 
 
 @router.get("/admin", include_in_schema=False)
-def spaces_admin_page(_manager: SessionUser = Depends(_manager)) -> FileResponse:
+def spaces_admin_page(request: Request):
+    try:
+        _manager(current_user(request))
+    except HTTPException as error:
+        if is_html_navigation(request):
+            return html_access_response(request, error.status_code)
+        raise
     return FileResponse(
         PROJECT_ROOT / "web" / "templates" / "d" / "spaces" / "index.html"
     )
