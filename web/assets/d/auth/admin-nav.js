@@ -1,4 +1,4 @@
-/* Show the RBAC link only after the current session confirms admin membership. */
+/* Show the RBAC link only after the shared session confirms admin membership. */
 (function () {
   "use strict";
 
@@ -7,15 +7,12 @@
     document.getElementById("audit-link")
   ].filter(Boolean);
   if (links.length === 0) return;
-  fetch("/m2/auth/me", { credentials: "same-origin", cache: "no-store" })
-    .then(function (response) {
-      if (!response.ok) return null;
-      return response.json();
-    })
+  var siteShell = window.SiteShell;
+  if (!siteShell || typeof siteShell.whenAuthorized !== "function") return;
+  siteShell.whenAuthorized()
     .then(function (identity) {
       if (identity && Array.isArray(identity.roles) && identity.roles.indexOf("admin") >= 0) {
         links.forEach(function (link) { link.hidden = false; });
       }
-    })
-    .catch(function () {});
+    });
 })();

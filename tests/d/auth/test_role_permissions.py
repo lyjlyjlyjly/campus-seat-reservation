@@ -148,3 +148,70 @@ def test_d_r02_replacing_same_permissions_is_idempotent(seeded_client, seeded_se
                WHERE r.code = 'teacher' AND p.code = 'room:apply'"""
         ).fetchone()[0]
     assert count == 1
+
+
+def test_d_r02_dynamic_revoke_and_restore_uses_the_same_teacher_session(seeded_settings):
+    """管理员撤权后原教师会话立即被拒，恢复映射后同一会话重新获准且只新增一条。"""
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    application = create_app(seeded_settings)
+    with TestClient(application) as admin_client, TestClient(application) as teacher_client:
+        assert admin_client.post(
+            "/m2/auth/login", json={"username": "admin01", "password": "Admin#2026"}
+        ).status_code == 200
+        assert teacher_client.post(
+            "/m2/auth/login", json={"username": "teacher01", "password": "Teacher#2026"}
+        ).status_code == 200
+
+        initial = admin_client.get("/m2/auth/roles").json()
+        initial_teacher = next(item for item in initial["items"] if item["code"] == "teacher")
+        original_codes = list(initial_teacher["permission_codes"])
+        assert "room:apply" in original_codes
+        room_id = teacher_client.get("/m2/rooms").json()["items"][0]["id"]
+
+        def application_count() -> int:
+            with connect_database(seeded_settings.database_path, read_only=True) as connection:
+                return connection.execute("SELECT COUNT(*) FROM room_application").fetchone()[0]
+
+        before = application_count()
+        restored_codes = None
+        try:
+            revoked = admin_client.put(
+                "/m2/auth/roles/teacher/permissions",
+                json={"permission_codes": [code for code in original_codes if code != "room:apply"]},
+            )
+            assert revoked.status_code == 200
+            assert "room:apply" not in revoked.json()["permission_codes"]
+
+            # 保留教师原有 Cookie，不重新登录；下一次请求就读取到撤权后的身份。
+            identity = teacher_client.get("/m2/auth/me")
+            assert identity.status_code == 200
+            assert "room:apply" not in identity.json()["permissions"]
+            denied = teacher_client.post("/m2/applications", json=_application(room_id))
+            assert denied.status_code == 403
+            assert denied.json()["error"] == "forbidden"
+            assert "room:apply" in denied.json()["message"]
+            assert teacher_client.get("/m2/applications").status_code == 403
+            assert application_count() == before
+        finally:
+            restored = admin_client.put(
+                "/m2/auth/roles/teacher/permissions",
+                json={"permission_codes": original_codes},
+            )
+            assert restored.status_code == 200
+            restored_codes = restored.json()["permission_codes"]
+
+        assert restored_codes == original_codes
+        after_roles = admin_client.get("/m2/auth/roles").json()
+        after_teacher = next(item for item in after_roles["items"] if item["code"] == "teacher")
+        assert after_teacher["permission_codes"] == original_codes
+
+        # 同一个教师 TestClient 保持同一会话 Cookie，无需重新登录即可重新提交。
+        identity = teacher_client.get("/m2/auth/me")
+        assert identity.status_code == 200
+        assert "room:apply" in identity.json()["permissions"]
+        created = teacher_client.post("/m2/applications", json=_application(room_id))
+        assert created.status_code == 201, created.text
+        assert application_count() == before + 1

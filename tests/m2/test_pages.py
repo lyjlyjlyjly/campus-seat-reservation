@@ -83,3 +83,19 @@ def test_login_page_does_not_expose_seed_credentials(seeded_client: TestClient):
         "approver01", "Approver#2026", "student01", "Student#2026",
     ):
         assert credential not in body
+
+
+def test_m2_time_labels_and_formatter_are_explicitly_beijing(seeded_client: TestClient):
+    apply_page = seeded_client.get("/m2/apply").text
+    approve_page = seeded_client.get("/m2/approve").text
+    assert "开始整点（北京时间）" in apply_page
+    assert "时段（北京时间）" in apply_page
+    assert "时段（北京时间）" in approve_page
+    for stale in ("开始整点（本地时间）", "时段（本地）"):
+        assert stale not in apply_page
+        assert stale not in approve_page
+    script = seeded_client.get("/assets/m2.js").text
+    assert 'timeZone: "Asia/Shanghai"' in script
+    assert 'hourCycle: "h23"' in script
+    assert "slice(11, 16)" not in script
+    assert '" (UTC) · "' not in script
