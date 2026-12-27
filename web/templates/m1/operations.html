@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-site-auth="pending">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,6 +11,7 @@
   <script src="/assets/m1/operations.js" defer></script>
 </head>
 <body>
+  <div data-auth-gate class="site-auth-gate" role="status">正在确认登录状态…</div>
   <main class="page m1-page">
     <div data-site-shell></div>
     <h1>自习室运营</h1>
@@ -20,7 +21,7 @@
       <button name="action" value="code">显示今日教室码</button>
       <button name="action" value="statistics" class="secondary">查询统计</button>
       <button name="action" value="maintenance-history" class="secondary" formnovalidate>查看维修下架记录</button>
-      <fieldset>
+      <fieldset data-requires-permission="m1:manage_opening_hours" hidden>
         <legend>预约开放时段（北京时间）</legend>
         <p><label>星期
           <select name="weekday">

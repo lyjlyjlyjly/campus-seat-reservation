@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-site-auth="pending">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,10 +11,11 @@
   <script src="/assets/m1/repair.js" defer></script>
 </head>
 <body>
+  <div data-auth-gate class="site-auth-gate" role="status">正在确认登录状态…</div>
   <main class="page m1-page">
     <div data-site-shell></div>
     <h1>自习室设施报修</h1>
-    <p class="m1-context-link">更多报修操作：<a href="/m3/report">打开完整报修页</a> · <a href="/m3/my-orders">查看我的工单</a></p>
+    <p class="m1-context-link">更多报修操作：<a href="/m3/report" data-requires-permission="repair:report" hidden>打开完整报修页</a> · <a href="/m3/my-orders" data-requires-permission="repair:read_own" hidden>查看我的工单</a></p>
     <form id="repair-form" class="module" action="/m3/work-orders" method="post" data-rooms="/m3/rooms">
       <fieldset disabled>
         <legend>填写报修信息</legend>

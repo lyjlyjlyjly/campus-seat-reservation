@@ -14,6 +14,19 @@ const confirmation = byId("confirmation");
 const checkIn = byId("check-in");
 let checkInReservation = null;
 let rebookSourceId = null;
+let selectedSeat = null;
+let selectedSeatDisplay = "";
+let activeSeatQuery = null;
+let seatQuerySeq = 0;
+let historySeq = 0;
+let detailReservationId = null;
+let detailSeq = 0;
+let reminderSeq = 0;
+let writeBusy = false;
+const seatDirectory = new Map();
+let seatDirectoryAttempt = null;
+let rooms = [];
+let booted = false;
 const format = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "short",
 });
@@ -29,8 +42,6 @@ const statuses = {
   CHECKED_IN: "已签到",
   NO_SHOW: "未签到",
 };
-let selectedSeat = null;
-let selectedSeatLabel = "";
 
 function pad2(value) {
   return String(value).padStart(2, "0");
@@ -103,6 +114,34 @@ function updateTimePreview() {
   timePreview.textContent = interval ? `已选时段：北京时间 ${interval.display}` : "";
 }
 
+function currentSeatQuery() {
+  if (!room.value || !bookingDate.value) return null;
+  const interval = computeInterval();
+  if (!interval) return null;
+  return {
+    roomId: room.value,
+    date: bookingDate.value,
+    startHour: startHour.value,
+    duration: durationHours.value,
+    start_at: interval.start_at,
+    end_at: interval.end_at,
+    powerOnly: byId("power-only").checked,
+  };
+}
+
+function sameSeatQuery(left, right) {
+  return Boolean(left && right) &&
+    left.roomId === right.roomId && left.date === right.date &&
+    left.startHour === right.startHour && left.duration === right.duration &&
+    left.start_at === right.start_at && left.end_at === right.end_at &&
+    left.powerOnly === right.powerOnly;
+}
+
+function queryIsFuture(query) {
+  const start = Date.parse(query.start_at);
+  return Number.isFinite(start) && start > Date.now();
+}
+
 function extractErrorMessage(data, fallback, status) {
   if (data && typeof data === "object") {
     if (typeof data.detail === "string" && data.detail) return data.detail;
@@ -143,17 +182,19 @@ async function request(path, options) {
 }
 
 async function update(button, status, action, writing = false) {
-  button.disabled = true;
+  if (button && button.disabled) return;
+  if (button) button.disabled = true;
   status.textContent = "处理中…";
   try {
-    status.textContent = await action();
+    const message = await action();
+    if (typeof message === "string") status.textContent = message;
   } catch (error) {
     const needsLogin = error.status === 401;
     const resultUnknown = writing && !needsLogin && (error.networkError || error.status >= 500);
     const text = resultUnknown ? "操作结果暂未确认。" : error.message;
     renderStatus(status, text, needsLogin);
   } finally {
-    button.disabled = false;
+    if (button) button.disabled = false;
   }
 }
 
@@ -165,9 +206,26 @@ function addAction(item, label, handler) {
   item.append(" ", button);
 }
 
+function roomNameFor(roomId) {
+  const match = rooms.find(entry => String(entry.id) === String(roomId));
+  return match && typeof match.name === "string" ? match.name : "";
+}
+
+function seatInRoomDisplay(roomId, label) {
+  const name = roomNameFor(roomId);
+  return name ? `${name} · ${label} 号座位` : `${label} 号座位`;
+}
+
+function seatDisplayById(seatId) {
+  const info = seatDirectory.get(seatId);
+  if (info) return info.display;
+  if (!Number.isSafeInteger(seatId) || seatId <= 0) return "座位编号未知（位置暂不可用）";
+  return `座位编号 ${seatId}（位置暂不可用）`;
+}
+
 function clearSeatSelection() {
   selectedSeat = null;
-  selectedSeatLabel = "";
+  selectedSeatDisplay = "";
   rebookSourceId = null;
   for (const card of seats.querySelectorAll(".seat-card.is-selected")) {
     card.classList.remove("is-selected");
@@ -175,10 +233,10 @@ function clearSeatSelection() {
   }
 }
 
-function selectSeat(id, label = "", cardButton = null, sourceReservationId = null) {
+function selectSeat(id, display = "", cardButton = null, sourceReservationId = null) {
   clearSeatSelection();
   selectedSeat = id;
-  selectedSeatLabel = label || String(id);
+  selectedSeatDisplay = display || seatDisplayById(id);
   rebookSourceId = sourceReservationId;
   if (cardButton) {
     cardButton.classList.add("is-selected");
@@ -191,12 +249,41 @@ function selectSeat(id, label = "", cardButton = null, sourceReservationId = nul
 
 function refreshSummary() {
   const interval = computeInterval();
-  const seatTitle = selectedSeatLabel && selectedSeatLabel !== String(selectedSeat)
-    ? `座位 ${selectedSeatLabel}（编号 ${selectedSeat}）`
-    : `座位 ${selectedSeat}`;
+  const seatTitle = selectedSeatDisplay || seatDisplayById(selectedSeat);
   const rangeText = interval ? interval.display : "请选择有效日期与整点";
-  const action = rebookSourceId === null ? "预约" : `再约预约 ${rebookSourceId}`;
+  const action = rebookSourceId === null ? "预约" : "再次预约该座位";
   byId("summary").textContent = `${action}：${seatTitle}，北京时间 ${rangeText}`;
+}
+
+function beginRebook(record) {
+  const info = seatDirectory.get(record.seat_id) || null;
+  const targetRoomId = info ? String(info.roomId) : "";
+  const accessible = Boolean(targetRoomId)
+    && rooms.some(entry => String(entry.id) === targetRoomId);
+  if (accessible && String(room.value) === targetRoomId) {
+    onRoomChange();
+    updateTimePreview();
+  } else {
+    seatQuerySeq += 1;
+    activeSeatQuery = null;
+    clearSeatGrid();
+    byId("power-only").checked = false;
+    if (accessible) {
+      room.value = targetRoomId;
+      onRoomChange();
+      byId("search-status").textContent =
+        `已切换到原预约教室 ${info.roomName}，请重新查询该教室座位。`;
+    } else {
+      room.value = "";
+      onRoomChange();
+      byId("search-status").textContent = info
+        ? `原预约教室 ${info.roomName} 当前不在可选教室中，将按原预约记录继续：${info.display}。`
+        : `无法确认原预约所在教室，将按原预约记录继续：${seatDisplayById(record.seat_id)}。`;
+    }
+    updateTimePreview();
+  }
+  selectSeat(record.seat_id, seatDisplayById(record.seat_id), null, record.id);
+  bookingDate.focus();
 }
 
 function clearSeatGrid() {
@@ -204,145 +291,450 @@ function clearSeatGrid() {
   roomStage.hidden = true;
 }
 
-room.addEventListener("change", () => {
+function invalidateSeatResults(message = "搜索条件已更新，请重新查询。") {
+  seatQuerySeq += 1;
+  activeSeatQuery = null;
+  clearSeatGrid();
+  byId("search-status").textContent = message;
+}
+
+function takeSeatQueryForRefresh() {
+  const query = activeSeatQuery;
+  seatQuerySeq += 1;
+  activeSeatQuery = null;
+  clearSeatGrid();
+  byId("search-status").textContent = "";
+  return query;
+}
+
+async function fetchSeatResults(query) {
+  const queryString = new URLSearchParams({
+    start_at: query.start_at,
+    end_at: query.end_at,
+    power_only: String(query.powerOnly),
+  });
+  const results = await request(`/rooms/${encodeURIComponent(query.roomId)}/seats?${queryString}`);
+  if (!Array.isArray(results)) throw new Error("座位查询结果格式无效，请重新查询。");
+  return results;
+}
+
+function renderSeatResults(query, results) {
+  clearSeatGrid();
+  roomStage.hidden = results.length === 0;
+  for (const seat of results) {
+    const item = document.createElement("li");
+    item.dataset.status = seat.status;
+
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "seat-card";
+    card.disabled = seat.status !== "AVAILABLE";
+    card.setAttribute("aria-pressed", "false");
+
+    const labelEl = document.createElement("span");
+    labelEl.className = "seat-label";
+    labelEl.textContent = seat.has_power ? `${seat.label} ⚡` : seat.label;
+
+    const metaEl = document.createElement("span");
+    metaEl.className = "seat-meta";
+    const locationText = seat.location || "常规区域";
+    metaEl.textContent = `${locationText} · ${seat.has_power ? "有插座" : "无插座"}`;
+
+    const badgeEl = document.createElement("span");
+    badgeEl.className = "seat-badge";
+    badgeEl.textContent = seatStatuses[seat.status] ?? seat.status;
+
+    card.append(labelEl, metaEl, badgeEl);
+    if (seat.status === "AVAILABLE") {
+      const display = seatInRoomDisplay(query.roomId, seat.label);
+      card.addEventListener("click", () => selectSeat(seat.id, display, card));
+    }
+    item.append(card);
+    seats.append(item);
+  }
+  activeSeatQuery = query;
+  const available = results.filter(seat => seat.status === "AVAILABLE").length;
+  if (!results.length) return "没有符合条件的座位。";
+  return query.powerOnly
+    ? `符合筛选条件 ${results.length} 个，可预约 ${available} 个。`
+    : `共 ${results.length} 个座位，${available} 个可预约。`;
+}
+
+async function refreshSeatResultsAfterWrite(query) {
+  if (!query) return null;
+  const current = currentSeatQuery();
+  if (!current || !sameSeatQuery(current, query)) {
+    byId("search-status").textContent = "搜索条件已更新，请重新查询。";
+    return null;
+  }
+  if (!queryIsFuture(query)) {
+    byId("search-status").textContent = "所选时段已失效，请重新选择并查询。";
+    return null;
+  }
+  const seq = ++seatQuerySeq;
+  byId("search-status").textContent = "正在刷新座位余量…";
+  try {
+    const results = await fetchSeatResults(query);
+    if (seq !== seatQuerySeq) return null;
+    const latest = currentSeatQuery();
+    if (!latest || !sameSeatQuery(latest, query)) {
+      byId("search-status").textContent = "搜索条件已更新，请重新查询。";
+      return null;
+    }
+    const summary = renderSeatResults(query, results);
+    byId("search-status").textContent = summary;
+    return summary;
+  } catch (error) {
+    if (seq !== seatQuerySeq) return null;
+    const detail = /[。！？.!?]$/.test(error.message) ? error.message : `${error.message}。`;
+    byId("search-status").textContent = `座位余量刷新失败：${detail}请重新点击“查询座位”。`;
+    return null;
+  }
+}
+
+function onRoomChange() {
   const option = room.selectedOptions[0];
   byId("repair-link").href = option
     ? `/m1/repair?${new URLSearchParams({ room_id: option.value })}` : "/m1/repair";
-  byId("capacity").textContent = option ? `房间容量：${option.dataset.capacity} 座` : "";
-});
+  byId("capacity").textContent = option && option.dataset.capacity
+    ? `可容纳 ${option.dataset.capacity} 人` : "";
+}
 
-search.addEventListener("input", event => {
+function onSearchInput(event) {
   updateTimePreview();
-  clearSeatGrid();
+  invalidateSeatResults();
   if (event.target === room || event.target === byId("power-only")) {
     clearSeatSelection();
     confirmation.hidden = true;
   }
   if (!confirmation.hidden) refreshSummary();
-});
+}
 
-search.addEventListener("change", () => {
+function onSearchChange() {
   updateTimePreview();
+  invalidateSeatResults();
   if (!confirmation.hidden) refreshSummary();
-});
+}
 
-search.addEventListener("submit", event => {
+function onSearchSubmit(event) {
   event.preventDefault();
+  const button = event.submitter || search.querySelector('button[type="submit"]');
+  if (button && button.disabled) return;
   clearSeatGrid();
   clearSeatSelection();
   confirmation.hidden = true;
-  update(event.submitter, byId("search-status"), async () => {
-    const roomId = room.value;
-    const powerOnly = byId("power-only").checked;
-    const values = times();
-    const query = new URLSearchParams({ ...values, power_only: powerOnly });
-    const results = await request(`/rooms/${roomId}/seats?${query}`);
-    if (room.value !== roomId || times().start_at !== values.start_at ||
-        times().end_at !== values.end_at || byId("power-only").checked !== powerOnly) {
-      return "搜索条件已更新，请重新查询。";
+  activeSeatQuery = null;
+  seatQuerySeq += 1;
+  const query = currentSeatQuery();
+  const status = byId("search-status");
+  if (!query) {
+    status.textContent = "请选择有效的教室、日期和时段。";
+    return;
+  }
+  update(button, status, async () => {
+    const seq = ++seatQuerySeq;
+    status.textContent = "正在查询座位…";
+    let results;
+    try {
+      results = await fetchSeatResults(query);
+    } catch (error) {
+      if (seq !== seatQuerySeq) return undefined;
+      throw error;
     }
-    roomStage.hidden = results.length === 0;
-    for (const seat of results) {
-      const item = document.createElement("li");
-      item.dataset.status = seat.status;
-
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "seat-card";
-      card.disabled = seat.status !== "AVAILABLE";
-      card.setAttribute("aria-pressed", "false");
-
-      const labelEl = document.createElement("span");
-      labelEl.className = "seat-label";
-      labelEl.textContent = seat.has_power ? `${seat.label} ⚡` : seat.label;
-
-      const metaEl = document.createElement("span");
-      metaEl.className = "seat-meta";
-      const locationText = seat.location || "常规区域";
-      metaEl.textContent = `${locationText} · ${seat.has_power ? "有插座" : "无插座"}`;
-
-      const badgeEl = document.createElement("span");
-      badgeEl.className = "seat-badge";
-      badgeEl.textContent = seatStatuses[seat.status] ?? seat.status;
-
-      card.append(labelEl, metaEl, badgeEl);
-      if (seat.status === "AVAILABLE") {
-        card.addEventListener("click", () => selectSeat(seat.id, seat.label, card));
-      }
-      item.append(card);
-      seats.append(item);
-    }
-    const available = results.filter(seat => seat.status === "AVAILABLE").length;
-    return results.length
-      ? `共 ${results.length} 个座位，${available} 个可预约。`
-      : "没有符合条件的座位。";
+    if (seq !== seatQuerySeq) return undefined;
+    const latest = currentSeatQuery();
+    if (!latest || !sameSeatQuery(latest, query)) return "搜索条件已更新，请重新查询。";
+    return renderSeatResults(query, results);
   });
-});
+}
 
-confirmation.addEventListener("submit", event => {
+async function onConfirmSubmit(event) {
   event.preventDefault();
-  if (!bookingDate.reportValidity()) return;
+  if (!bookingDate.reportValidity() || writeBusy) return;
   const sourceReservationId = rebookSourceId;
   const payload = sourceReservationId === null
     ? { seat_id: selectedSeat, ...times() }
     : times();
-  update(event.submitter, byId("booking-status"), async () => {
-    const path = sourceReservationId === null
-      ? "/reservations"
-      : `/reservations/${sourceReservationId}/rebook`;
-    const booking = await request(path, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
-    });
-    confirmation.hidden = true;
-    clearSeatSelection();
-    clearSeatGrid();
-    if (sourceReservationId !== null) {
-      try {
-        byId("history-status").textContent = await loadHistory();
-      } catch (error) {
-        byId("history-status").textContent = `再约已成功（编号 ${booking.id}），但历史刷新失败：${error.message}`;
-      }
-      return `再约成功，新预约编号 ${booking.id}。`;
-    }
-    return `预约成功，编号 ${booking.id}。可在「我的预约」查询。`;
-  }, true);
-});
-
-byId("dismiss").addEventListener("click", () => {
-  clearSeatSelection();
-  confirmation.hidden = true;
-});
-
-function describe(record) {
-  return `预约 ${record.id} · 座位 ${record.seat_id} · ${format.format(new Date(record.start_at))} 至 ${format.format(new Date(record.end_at))} · ${statuses[record.status] ?? record.status}`;
+  writeBusy = true;
+  try {
+    await update(event.submitter, byId("booking-status"), async () => {
+      const path = sourceReservationId === null
+        ? "/reservations"
+        : `/reservations/${sourceReservationId}/rebook`;
+      const booking = await request(path, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      });
+      const successText = sourceReservationId === null
+        ? `预约成功，编号 ${booking.id}。可在「我的预约」查询。`
+        : `再约成功，新预约编号 ${booking.id}。`;
+      const bookingStatus = byId("booking-status");
+      bookingStatus.textContent = successText;
+      confirmation.hidden = true;
+      clearSeatSelection();
+      const queryToRefresh = takeSeatQueryForRefresh();
+      const detailRefresh = detailReservationId === null
+        ? Promise.resolve(null) : refreshDisplayedDetail();
+      const historyRefresh = (async () => {
+        try {
+          const summary = await loadHistory();
+          if (summary !== null) byId("history-status").textContent = summary;
+        } catch (error) {
+          renderStatus(
+            byId("history-status"),
+            `${successText} 历史列表刷新失败：${error.message}。请点击“查询与刷新”重试。`,
+            error.status === 401,
+          );
+        }
+      })();
+      await Promise.all([
+        historyRefresh,
+        loadReminders(),
+        refreshSeatResultsAfterWrite(queryToRefresh),
+        detailRefresh,
+      ]);
+      return successText;
+    }, true);
+  } finally {
+    writeBusy = false;
+  }
 }
 
-checkIn.addEventListener("submit", event => {
+async function onCheckInSubmit(event) {
   event.preventDefault();
+  if (writeBusy) return;
   const identifier = checkInReservation;
   const payload = { room_id: Number(byId("check-in-room").value), code: byId("check-in-code").value };
-  update(event.submitter, byId("check-in-status"), async () => {
-    const record = await request(`/reservations/${identifier}/check-in`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
-    });
-    checkIn.hidden = true;
-    byId("check-in-code").value = "";
-    byId("detail").textContent = describe(record);
-    await loadReminders();
-    return "签到成功。刷新列表可查看最新状态。";
-  }, true);
-});
+  writeBusy = true;
+  try {
+    await update(event.submitter, byId("check-in-status"), async () => {
+      const record = await request(`/reservations/${identifier}/check-in`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      });
+      checkIn.hidden = true;
+      byId("check-in-code").value = "";
+      detailReservationId = record.id;
+      const successText = `签到成功，预约编号 ${record.id}。`;
+      byId("check-in-status").textContent = successText;
+      const detailRefresh = refreshDisplayedDetail();
+      let historyFailure = null;
+      try {
+        const summary = await loadHistory();
+        if (summary !== null) byId("history-status").textContent = summary;
+      } catch (error) {
+        historyFailure = error;
+      }
+      await Promise.all([loadReminders(), detailRefresh]);
+      if (historyFailure) {
+        renderStatus(
+          byId("history-status"),
+          `签到已成功（预约 ${record.id}），但历史列表刷新失败：${historyFailure.message}。请点击“查询与刷新”重试。`,
+          historyFailure.status === 401,
+        );
+      }
+      return successText;
+    }, true);
+  } finally {
+    writeBusy = false;
+  }
+}
 
-byId("dismiss-check-in").addEventListener("click", () => {
-  checkIn.hidden = true;
-  byId("check-in-code").value = "";
-});
+function onRefreshClick(event) {
+  update(event.currentTarget, byId("history-status"), async () => {
+    const [summary] = await Promise.all([loadHistory(), loadReminders(), refreshDisplayedDetail()]);
+    return summary === null ? "预约记录已更新。" : summary;
+  });
+}
+
+function describe(record) {
+  return `预约 ${record.id} · ${seatDisplayById(record.seat_id)} · ${format.format(new Date(record.start_at))} 至 ${format.format(new Date(record.end_at))} · ${statuses[record.status] ?? record.status}`;
+}
+
+function renderReservationDetail(detail, events) {
+  const history = byId("status-history");
+  history.replaceChildren();
+  for (const entry of events) {
+    const entryItem = document.createElement("li");
+    entryItem.textContent = `${format.format(new Date(entry.changed_at))} · ${statuses[entry.status]} · ${entry.source_module} 预约 ${entry.source_id}`;
+    history.append(entryItem);
+  }
+  byId("detail").textContent = describe(detail);
+}
+
+async function fetchReservationDetail(id) {
+  const path = `/reservations/${id}`;
+  const [detail, events] = await Promise.all([request(path), request(`${path}/history`)]);
+  if (!detail || String(detail.id) !== String(id)) throw new Error("预约详情响应与当前记录不一致。");
+  if (!Array.isArray(events)) throw new Error("预约状态历史格式异常。");
+  return { detail, events };
+}
+
+async function showReservationDetail(id, button) {
+  if (button && button.disabled) return null;
+  const seq = ++detailSeq;
+  detailReservationId = id;
+  if (button) button.disabled = true;
+  const detailElement = byId("detail");
+  detailElement.textContent = "正在加载预约详情…";
+  byId("status-history").replaceChildren();
+  try {
+    const result = await fetchReservationDetail(id);
+    if (seq !== detailSeq) return null;
+    renderReservationDetail(result.detail, result.events);
+    return result.detail;
+  } catch (error) {
+    if (seq !== detailSeq) return null;
+    renderStatus(
+      detailElement,
+      `预约 ${id} 详情加载失败：${error.message}。请重新点击“查看详情”重试。`,
+      error.status === 401,
+    );
+    return null;
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function refreshDisplayedDetail() {
+  const id = detailReservationId;
+  if (id === null) return null;
+  const seq = ++detailSeq;
+  const detailElement = byId("detail");
+  detailElement.textContent = "正在刷新预约详情…";
+  byId("status-history").replaceChildren();
+  try {
+    const result = await fetchReservationDetail(id);
+    if (seq !== detailSeq || detailReservationId !== id) return null;
+    renderReservationDetail(result.detail, result.events);
+    return result.detail;
+  } catch (error) {
+    if (seq !== detailSeq || detailReservationId !== id) return null;
+    renderStatus(
+      detailElement,
+      `预约 ${id} 详情刷新失败：${error.message}。请点击“查询与刷新”重试。`,
+      error.status === 401,
+    );
+    return null;
+  }
+}
+
+async function ensureSeatDirectory() {
+  if (!seatDirectoryAttempt) {
+    seatDirectoryAttempt = (async () => {
+      try {
+        const response = await fetch("/d/spaces/seats", { credentials: "same-origin", cache: "no-store" });
+        if (!response.ok) return;
+        const payload = await response.json().catch(() => null);
+        if (!payload || !Array.isArray(payload.items)) return;
+        for (const seat of payload.items) {
+          if (!seat || !Number.isSafeInteger(seat.id) || seat.id <= 0) continue;
+          if (!Number.isSafeInteger(seat.room_id) || seat.room_id <= 0) continue;
+          if (typeof seat.room_name !== "string" || !seat.room_name) continue;
+          if (typeof seat.label !== "string" || !seat.label) continue;
+          seatDirectory.set(seat.id, {
+            roomId: seat.room_id,
+            roomName: seat.room_name,
+            label: seat.label,
+            display: `${seat.room_name} · ${seat.label} 号座位`,
+          });
+        }
+      } catch (_) {
+        // 目录不可用时仍保留历史记录，显示座位编号占位。
+      }
+    })();
+  }
+  await seatDirectoryAttempt;
+}
+
+async function loadHistory() {
+  const seq = ++historySeq;
+  historyList.replaceChildren();
+  const records = await request("/reservations");
+  if (!Array.isArray(records)) throw new Error("预约记录格式异常。");
+  if (records.length) await ensureSeatDirectory();
+  if (seq !== historySeq) return null;
+  for (const record of records) {
+    const item = document.createElement("li");
+    item.textContent = describe(record);
+    addAction(item, "查看详情", button => showReservationDetail(record.id, button));
+    const start = Date.parse(record.start_at);
+    const now = Date.now();
+    if (record.status !== "BOOKED" || start <= now) {
+      addAction(item, "再约此座位", () => beginRebook(record));
+    }
+    if (record.status === "BOOKED" && start <= now && now < start + 15 * 60 * 1000) {
+      addAction(item, "签到", () => {
+        checkInReservation = record.id;
+        byId("check-in-title").textContent = `预约 ${record.id} · ${seatDisplayById(record.seat_id)}`;
+        byId("check-in-code").value = "";
+        byId("check-in-status").textContent = "";
+        checkIn.hidden = false;
+        byId("check-in-code").focus();
+      });
+    }
+    if (record.status === "BOOKED" && start > now) {
+      addAction(item, "取消预约", async button => {
+        if (writeBusy) return;
+        if (!window.confirm(`取消预约 ${record.id}？`)) return;
+        writeBusy = true;
+        const historyStatus = byId("history-status");
+        try {
+          await update(button, historyStatus, async () => {
+            await request(`/reservations/${record.id}/cancel`, { method: "POST" });
+            const successText = `取消成功，预约编号 ${record.id}。`;
+            historyStatus.textContent = successText;
+            byId("booking-status").textContent = "";
+            const queryToRefresh = takeSeatQueryForRefresh();
+            const detailRefresh = detailReservationId === record.id
+              ? refreshDisplayedDetail() : Promise.resolve(null);
+            let finalText = successText;
+            try {
+              const summary = await loadHistory();
+              if (summary !== null) {
+                historyStatus.textContent = summary;
+                finalText = `${successText} ${summary}`;
+              }
+            } catch (error) {
+              finalText = `${successText} 历史列表刷新失败：${error.message}。请点击“查询与刷新”重试。`;
+            }
+            await Promise.all([
+              loadReminders(),
+              refreshSeatResultsAfterWrite(queryToRefresh),
+              detailRefresh,
+            ]);
+            return finalText;
+          }, true);
+        } finally {
+          writeBusy = false;
+        }
+      });
+    }
+    historyList.append(item);
+  }
+  return records.length ? `共 ${records.length} 条预约。` : "暂无预约记录。";
+}
+
+async function refreshHistoryOnTimer() {
+  if (writeBusy) return;
+  try {
+    const summary = await loadHistory();
+    if (summary !== null) byId("history-status").textContent = summary;
+  } catch (error) {
+    const needsLogin = error.status === 401;
+    renderStatus(
+      byId("history-status"),
+      needsLogin ? error.message : `无法刷新预约记录：${error.message}`,
+      needsLogin,
+    );
+  }
+}
 
 async function loadReminders() {
+  const seq = ++reminderSeq;
   const list = byId("reminders");
   list.replaceChildren();
   try {
     const entries = await request("/reservation-reminders");
+    if (seq !== reminderSeq) return false;
     const messages = {
       UPCOMING: "即将开始，请按时签到",
       CHECK_IN_DUE: "尚未签到，请尽快签到",
@@ -355,13 +747,16 @@ async function loadReminders() {
       notifyReminder(entry, messages[entry.kind]);
     }
     byId("reminders-status").textContent = "";
+    return true;
   } catch (error) {
+    if (seq !== reminderSeq) return false;
     const needsLogin = error.status === 401;
     renderStatus(
       byId("reminders-status"),
       needsLogin ? error.message : `无法刷新预约提醒：${error.message}`,
       needsLogin,
     );
+    return false;
   }
 }
 
@@ -397,109 +792,84 @@ function notifyReminder(entry, message) {
   }
 }
 
-const desktopReminderButton = byId("enable-desktop-reminders");
-if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-  desktopReminderButton.textContent = "浏览器桌面提醒已开启";
-  desktopReminderButton.disabled = true;
-}
-
-desktopReminderButton.addEventListener("click", async () => {
-  const status = byId("reminders-permission-status");
-  if (typeof Notification === "undefined") {
-    status.textContent = "此浏览器不支持桌面提醒，页面内提醒仍可使用。";
-    return;
+function setupDesktopReminders() {
+  const desktopReminderButton = byId("enable-desktop-reminders");
+  if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+    desktopReminderButton.textContent = "浏览器桌面提醒已开启";
+    desktopReminderButton.disabled = true;
   }
-  try {
-    const permission = Notification.permission === "granted"
-      ? "granted"
-      : await Notification.requestPermission();
-    if (permission === "granted") {
-      status.textContent = "浏览器桌面提醒已开启。";
-      desktopReminderButton.textContent = "浏览器桌面提醒已开启";
-      desktopReminderButton.disabled = true;
-      await loadReminders();
-    } else {
-      status.textContent = "未开启浏览器桌面提醒，页面内提醒仍可使用。";
+  desktopReminderButton.addEventListener("click", async () => {
+    const status = byId("reminders-permission-status");
+    if (typeof Notification === "undefined") {
+      status.textContent = "此浏览器不支持桌面提醒，页面内提醒仍可使用。";
+      return;
     }
-  } catch {
-    status.textContent = "无法开启浏览器桌面提醒，页面内提醒仍可使用。";
-  }
-});
-
-async function loadHistory() {
-  historyList.replaceChildren();
-  byId("detail").textContent = "";
-  byId("status-history").replaceChildren();
-  const records = await request("/reservations");
-  for (const record of records) {
-    const item = document.createElement("li");
-    item.textContent = describe(record);
-    addAction(item, "查看详情", button => update(button, byId("detail"), async () => {
-      const history = byId("status-history");
-      history.replaceChildren();
-      const path = `/reservations/${record.id}`;
-      const [detail, events] = await Promise.all([request(path), request(`${path}/history`)]);
-      for (const entry of events) {
-        const entryItem = document.createElement("li");
-        entryItem.textContent = `${format.format(new Date(entry.changed_at))} · ${statuses[entry.status]} · ${entry.source_module} 预约 ${entry.source_id}`;
-        history.append(entryItem);
+    try {
+      const permission = Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
+      if (permission === "granted") {
+        status.textContent = "浏览器桌面提醒已开启。";
+        desktopReminderButton.textContent = "浏览器桌面提醒已开启";
+        desktopReminderButton.disabled = true;
+        await loadReminders();
+      } else {
+        status.textContent = "未开启浏览器桌面提醒，页面内提醒仍可使用。";
       }
-      return describe(detail);
-    }));
-    const start = Date.parse(record.start_at);
-    const now = Date.now();
-    if (record.status !== "BOOKED" || start <= now) {
-      addAction(item, "再约此座位", () => {
-        selectSeat(record.seat_id, "", null, record.id);
-        bookingDate.focus();
-      });
+    } catch {
+      status.textContent = "无法开启浏览器桌面提醒，页面内提醒仍可使用。";
     }
-    if (record.status === "BOOKED" && start <= now && now < start + 15 * 60 * 1000) {
-      addAction(item, "签到", () => {
-        checkInReservation = record.id;
-        byId("check-in-title").textContent = `预约 ${record.id} · 座位 ${record.seat_id}`;
-        byId("check-in-code").value = "";
-        byId("check-in-status").textContent = "";
-        checkIn.hidden = false;
-        byId("check-in-code").focus();
-      });
-    }
-    if (record.status === "BOOKED" && start > now) {
-      addAction(item, "取消预约", button => {
-        if (window.confirm(`取消预约 ${record.id}？`)) {
-          update(button, byId("history-status"), async () => {
-            await request(`/reservations/${record.id}/cancel`, { method: "POST" });
-            item.textContent = `预约 ${record.id} 已取消。刷新列表可查看详情。`;
-            await loadReminders();
-            return "取消成功。";
-          }, true);
-        }
-      });
-    }
-    historyList.append(item);
-  }
-  return records.length ? `共 ${records.length} 条预约。` : "暂无预约记录。";
+  });
 }
 
-byId("refresh").addEventListener("click", event => {
-  update(event.currentTarget, byId("history-status"), loadHistory);
+function initBookingPage() {
+  initTimeSelectors();
+  room.addEventListener("change", onRoomChange);
+  search.addEventListener("input", onSearchInput);
+  search.addEventListener("change", onSearchChange);
+  search.addEventListener("submit", onSearchSubmit);
+  confirmation.addEventListener("submit", onConfirmSubmit);
+  byId("dismiss").addEventListener("click", () => {
+    clearSeatSelection();
+    confirmation.hidden = true;
+  });
+  checkIn.addEventListener("submit", onCheckInSubmit);
+  byId("dismiss-check-in").addEventListener("click", () => {
+    checkIn.hidden = true;
+    byId("check-in-code").value = "";
+  });
+  byId("refresh").addEventListener("click", onRefreshClick);
+  setupDesktopReminders();
+
+  update(search.querySelector('button[type="submit"]'), byId("search-status"), async () => {
+    const entries = await request("/rooms");
+    rooms = Array.isArray(entries) ? entries : [];
+    byId("check-in-room").add(new Option("请选择教室", ""));
+    for (const entry of rooms) {
+      const option = new Option(entry.name, entry.id);
+      option.dataset.capacity = entry.capacity;
+      room.add(option);
+      byId("check-in-room").add(new Option(entry.name, entry.id));
+    }
+    room.dispatchEvent(new Event("change"));
+    return rooms.length ? "" : "暂无启用的房间。";
+  });
   void loadReminders();
-});
+  void refreshHistoryOnTimer();
+  setInterval(() => {
+    if (writeBusy) return;
+    void loadReminders();
+    void refreshHistoryOnTimer();
+  }, 60_000);
+}
 
-initTimeSelectors();
-
-void loadReminders();
-setInterval(() => { void loadReminders(); }, 60_000);
-
-update(search.querySelector('button[type="submit"]'), byId("search-status"), async () => {
-  const rooms = await request("/rooms");
-  byId("check-in-room").add(new Option("请选择教室", ""));
-  for (const entry of rooms) {
-    const option = new Option(entry.name, entry.id);
-    option.dataset.capacity = entry.capacity;
-    room.add(option);
-    byId("check-in-room").add(new Option(entry.name, entry.id));
-  }
-  room.dispatchEvent(new Event("change"));
-  return rooms.length ? "" : "暂无启用的房间。";
-});
+const siteShell = typeof window !== "undefined" ? window.SiteShell : null;
+if (siteShell && typeof siteShell.whenAuthorized === "function") {
+  siteShell.whenAuthorized().then(identity => {
+    if (!identity || booted) return;
+    booted = true;
+    initBookingPage();
+  });
+} else if (typeof window !== "undefined") {
+  byId("search-status").textContent = "正在确认登录状态…";
+}
