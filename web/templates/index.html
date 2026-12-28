@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-site-auth="pending">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,6 +9,7 @@
     <script src="/assets/site-shell.js" defer></script>
   </head>
   <body>
+    <div data-auth-gate class="site-auth-gate" role="status">正在确认登录状态…</div>
     <main class="page">
       <div data-site-shell></div>
       <header>
@@ -24,7 +25,7 @@
           <ul class="entries" aria-label="M1 页面入口">
             <li><a href="/m1/booking">预约座位</a></li>
             <li data-requires-permission="m1:operate" hidden><a href="/m1/operations">自习室运营</a></li>
-            <li><a href="/m1/repair">自习室设施报修</a></li>
+            <li data-requires-permission="repair:report" hidden><a href="/m1/repair">自习室设施报修</a></li>
           </ul>
         </article>
         <article class="module" data-requires-any="room:apply room:approve" hidden>
@@ -34,13 +35,13 @@
             <li data-requires-permission="room:approve" hidden><a href="/m2/approve">审批台</a></li>
           </ul>
         </article>
-        <article class="module">
+        <article class="module" data-requires-any="repair:report repair:read_own repair:assign repair:read_assigned" hidden>
           <h2>设施报修</h2>
           <ul class="entries" aria-label="M3 页面入口">
-            <li><a href="/m3/report">提交报修</a></li>
-            <li><a href="/m3/my-orders">我的工单</a></li>
+            <li data-requires-permission="repair:report" hidden><a href="/m3/report">提交报修</a></li>
+            <li data-requires-permission="repair:read_own" hidden><a href="/m3/my-orders">我的工单</a></li>
             <li data-requires-permission="repair:assign" hidden><a href="/m3/dispatch">管理派单</a></li>
-            <li data-requires-permission="repair:start" hidden><a href="/m3/assigned">我受理的工单</a></li>
+            <li data-requires-permission="repair:read_assigned" hidden><a href="/m3/assigned">我受理的工单</a></li>
           </ul>
         </article>
       </section>

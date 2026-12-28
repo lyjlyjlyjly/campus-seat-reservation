@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-site-auth="pending">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/assets/site-shell.css">
 </head>
 <body data-page="apply">
+  <div data-auth-gate class="site-auth-gate" role="status">正在确认登录状态…</div>
   <div data-site-shell></div>
   <header class="m2">
     <h1>整教室借用申请</h1>
@@ -16,7 +17,7 @@
     <section class="card">
       <h2>新建申请</h2>
       <p id="apply-login-required" class="auth-notice" role="status" hidden>请先<a href="/m2/login">登录</a>，再选择教室并提交申请。</p>
-      <p id="apply-permission-required" class="auth-notice" role="status" hidden>当前账号没有教室申请权限。可<a href="/">返回首页</a>选择其他服务，或<a href="/m2/login">切换账号</a>。</p>
+      <p id="apply-permission-required" class="auth-notice" role="status" hidden>当前账号没有教室申请权限，提交已禁用。可<a href="/">返回首页</a>选择其他服务，或<a href="/m2/login">切换账号</a>。</p>
       <form id="apply-form" novalidate>
         <label>
           <span>教室</span>
@@ -28,7 +29,7 @@
             <input name="date" type="date" required>
           </label>
           <label>
-            <span>开始整点（本地时间）</span>
+            <span>开始整点（北京时间）</span>
             <select name="hour" required>
               <option value="8">08:00</option>
               <option value="9" selected>09:00</option>
@@ -73,7 +74,7 @@
     <section class="card">
       <h2>我的申请</h2>
       <table id="mine-table">
-        <thead><tr><th>教室</th><th>时段（本地）</th><th>用途</th><th>状态</th><th>审批意见</th><th>操作</th></tr></thead>
+        <thead><tr><th>教室</th><th>时段（北京时间）</th><th>用途</th><th>状态</th><th>审批意见</th><th>操作</th></tr></thead>
         <tbody></tbody>
       </table>
     </section>

@@ -32,6 +32,46 @@ body > [data-site-shell] { max-width: 1064px; margin: 0 auto; }
 .site-shell__account button:hover { background: #eef3f7; }
 .site-shell__account button:disabled { opacity: .6; cursor: wait; }
 .site-shell__status { min-width: 0; }
+.site-shell__note { color: #4c6172; font-size: .85rem; }
+.site-shell__error { color: #b3352b; font-size: .9rem; }
+
+/* 身份未确认、确认失败或无权限时，不展示真实业务内容，只显示登录引导。 */
+html[data-site-auth="pending"] body > :not([data-auth-gate]),
+html[data-site-auth="error"] body > :not([data-auth-gate]),
+html[data-site-auth="forbidden"] body > :not([data-auth-gate]) { display: none !important; }
+
+.site-auth-gate {
+  box-sizing: border-box;
+  max-width: 36rem;
+  margin: 4rem auto;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid #d9e3eb;
+  border-radius: 12px;
+  background: #fff;
+  color: #173047;
+  box-shadow: 0 8px 28px rgba(23, 48, 71, .06);
+  font: 16px/1.7 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.site-auth-gate[hidden] { display: none !important; }
+.site-auth-gate__message { margin: 0; }
+.site-auth-gate__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1rem; }
+.site-auth-gate a, .site-auth-gate button {
+  display: inline-block;
+  padding: .45rem .9rem;
+  border: 1px solid #245d84;
+  border-radius: 6px;
+  background: #fff;
+  color: #245d84;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.site-auth-gate a:hover, .site-auth-gate button:hover { background: #eef3f7; }
+.site-auth-gate button:focus-visible, .site-auth-gate a:focus-visible {
+  outline: 3px solid #648dae;
+  outline-offset: 3px;
+}
 
 @media (max-width: 640px) {
   .site-shell { grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "account" "nav"; padding: .85rem; gap: .55rem; }
