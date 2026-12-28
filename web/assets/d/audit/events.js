@@ -63,7 +63,16 @@
       });
   }
 
-  refresh.addEventListener("click", function () { load(true); });
-  older.addEventListener("click", function () { load(false); });
-  load(true);
+  function initAuditPage() {
+    refresh.addEventListener("click", function () { load(true); });
+    older.addEventListener("click", function () { load(false); });
+    load(true);
+  }
+
+  var siteShell = typeof window !== "undefined" ? window.SiteShell : null;
+  if (siteShell && typeof siteShell.whenAuthorized === "function") {
+    siteShell.whenAuthorized().then(function (identity) {
+      if (identity) initAuditPage();
+    });
+  }
 })();

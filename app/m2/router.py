@@ -7,7 +7,7 @@
 import sqlite3
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -15,7 +15,7 @@ from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
 
 from app.d.auth.dependencies import current_user, require_permission
-from app.d.auth.errors import api_error
+from app.d.auth.errors import api_error, html_access_response, is_html_navigation
 from app.d.auth.users import SessionUser
 from app.d.audit import list_events
 from app.m2 import applications, m1_room_blocks
@@ -81,7 +81,13 @@ def approve_page() -> FileResponse:
 
 
 @router.get("/audit", include_in_schema=False)
-def audit_page(_user: SessionUser = Depends(audit_admin)) -> FileResponse:
+def audit_page(request: Request):
+    try:
+        audit_admin(current_user(request))
+    except HTTPException as error:
+        if is_html_navigation(request):
+            return html_access_response(request, error.status_code)
+        raise
     return FileResponse(
         _TEMPLATES / "m2-audit.html",
         headers={"Cache-Control": "no-store"},

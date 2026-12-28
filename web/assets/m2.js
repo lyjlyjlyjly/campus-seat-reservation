@@ -10,6 +10,16 @@
     REVOKED: "已撤销",
     CANCELLED: "已取消"
   };
+  var TIME_UNAVAILABLE = "时间不可用";
+  var beijingFormat = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  });
 
   function feedback(element, message, kind) {
     if (!element) return;
@@ -36,9 +46,35 @@
     });
   }
 
+  function beijingMoment(value) {
+    // 接口统一返回带时区的 ISO 时间；只按 Asia/Shanghai 展示，不手工加减八小时。
+    if (typeof value !== "string" || !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) return null;
+    var moment = new Date(value);
+    if (Number.isNaN(moment.getTime())) return null;
+    var parts = {};
+    beijingFormat.formatToParts(moment).forEach(function (part) { parts[part.type] = part.value; });
+    if (!parts.year || !parts.month || !parts.day || parts.hour === undefined || parts.minute === undefined) {
+      return null;
+    }
+    return {
+      date: parts.year + "-" + parts.month + "-" + parts.day,
+      time: parts.hour + ":" + parts.minute
+    };
+  }
+
+  function formatTimeRange(startAt, endAt) {
+    var start = beijingMoment(startAt);
+    var end = beijingMoment(endAt);
+    if (!start || !end) return TIME_UNAVAILABLE;
+    if (start.date === end.date) {
+      return start.date + " " + start.time + "–" + end.time + "（北京时间）";
+    }
+    return start.date + " " + start.time + " 至 " + end.date + " " + end.time + "（北京时间）";
+  }
+
   function describe(item) {
-    return item.room.name + " · " + item.start_at.slice(11, 16) + "–" + item.end_at.slice(11, 16) +
-      " (UTC) · " + (STATUS_TEXT[item.status] || item.status);
+    return item.room.name + " · " + formatTimeRange(item.start_at, item.end_at) +
+      " · " + (STATUS_TEXT[item.status] || item.status);
   }
 
   function badge(status) {
@@ -57,27 +93,19 @@
   }
 
   function localTime(item) {
-    // 库里是 UTC，页面按浏览器本地时区显示，避免学生看错时间。
-    var start = new Date(item.start_at).toLocaleString("zh-CN", { hour12: false });
-    var end = new Date(item.end_at).toLocaleTimeString("zh-CN", { hour12: false });
-    return start + " – " + end;
+    // 库里是 UTC，页面统一显示北京时间，不随浏览器时区变化。
+    return formatTimeRange(item.start_at, item.end_at);
   }
 
   /* ---------- 登录页 ---------- */
 
   function destinationAfterLogin(identity) {
-    var fallback = "/";
-    var source;
-    try {
-      source = new URL(document.referrer);
-    } catch (error) {
-      return fallback;
+    var shell = window.SiteShell;
+    if (shell && typeof shell.destinationAfterLogin === "function") {
+      return shell.destinationAfterLogin(identity);
     }
-    if (source.origin !== window.location.origin || source.pathname === "/m2/login") return fallback;
-    var permissions = identity.permissions || [];
-    if (source.pathname === "/m2/apply" && permissions.indexOf("room:apply") < 0) return fallback;
-    if (source.pathname === "/m2/approve" && permissions.indexOf("room:approve") < 0) return fallback;
-    return source.pathname + source.search + source.hash;
+    // 共享登录规则尚未加载时回到首页，不接受浏览器历史或外部地址推断目标。
+    return "/";
   }
 
   function initLogin() {
@@ -102,7 +130,7 @@
 
   /* ---------- 申请页 ---------- */
 
-  function initApply() {
+  function initApply(shell) {
     var form = document.getElementById("apply-form");
     var note = document.getElementById("apply-feedback");
     var select = document.getElementById("room-select");
@@ -114,27 +142,33 @@
     var roomsReady = false;
     var policyReady = false;
     var accessDenied = false;
+    var submitting = false;
 
     function showLoadError(error, prefix) {
       if (error.status === 401) {
         accessDenied = true;
         loginRequired.hidden = false;
         permissionRequired.hidden = true;
+        table.innerHTML = "";
         syncSubmit();
         feedback(note, "", "");
       } else if (error.status === 403) {
         accessDenied = true;
         permissionRequired.hidden = false;
         loginRequired.hidden = true;
+        table.innerHTML = "";
         syncSubmit();
         feedback(note, "", "");
+        if (shell && typeof shell.refreshIdentity === "function") {
+          shell.refreshIdentity("当前页面数据加载被拒绝：" + error.message + "。");
+        }
       } else {
         feedback(note, prefix + error.message, "bad");
       }
     }
 
     function syncSubmit() {
-      submit.disabled = accessDenied || !roomsReady || !policyReady;
+      submit.disabled = submitting || accessDenied || !roomsReady || !policyReady;
     }
 
     request("GET", "/m2/rooms").then(function (payload) {
@@ -207,6 +241,9 @@
               }).catch(function (error) {
                 cancelButton.disabled = false;
                 feedback(note, error.message, "bad");
+                if (error.status === 403 && shell && typeof shell.refreshIdentity === "function") {
+                  shell.refreshIdentity("刚才的撤销申请被拒绝：" + error.message + "。");
+                }
               });
             });
             actionCell.textContent = "";
@@ -221,6 +258,8 @@
 
     form.addEventListener("submit", function (event) {
       event.preventDefault();
+      if (submitting) return;
+      if (accessDenied) return;
       if (!roomsReady || !policyReady) {
         feedback(note, "教室或预约时长策略尚未加载，当前不能提交。", "bad");
         return;
@@ -235,6 +274,8 @@
       function iso(moment) {
         return moment.toISOString().replace(/\.\d{3}Z$/, "Z");
       }
+      submitting = true;
+      syncSubmit();
       feedback(note, "正在提交…", "warn");
       request("POST", "/m2/applications", {
         room_id: Number(data.get("room")),
@@ -245,9 +286,31 @@
       }).then(function (item) {
         feedback(note, "已提交，等待审批（" + describe(item) + "）", "ok");
         form.reset();
+        submitting = false;
+        syncSubmit();
         loadMine();
       }).catch(function (error) {
-        feedback(note, error.message, "bad");
+        submitting = false;
+        if (error.status === 401) {
+          accessDenied = true;
+          loginRequired.hidden = false;
+          permissionRequired.hidden = true;
+          table.innerHTML = "";
+          syncSubmit();
+          feedback(note, "登录状态已失效，请重新登录后再提交。", "bad");
+        } else if (error.status === 403) {
+          accessDenied = true;
+          permissionRequired.hidden = false;
+          loginRequired.hidden = true;
+          table.innerHTML = "";
+          syncSubmit();
+          var rejected = "提交被拒绝：" + error.message + "。当前账号已没有教室申请权限，提交已禁用。请联系管理员恢复权限后刷新页面。";
+          feedback(note, rejected, "bad");
+          if (shell && typeof shell.refreshIdentity === "function") shell.refreshIdentity(rejected);
+        } else {
+          syncSubmit();
+          feedback(note, error.message, "bad");
+        }
       });
     });
 
@@ -256,7 +319,7 @@
 
   /* ---------- 审批页 ---------- */
 
-  function initApprove() {
+  function initApprove(shell) {
     var note = document.getElementById("approve-feedback");
     var table = document.querySelector("#pending-table tbody");
 
@@ -278,7 +341,14 @@
         feedback(note, result + " " + describe(updated), "ok");
         load();
       }).catch(function (error) {
-        feedback(note, error.message, "bad");
+        if (error.status === 403) {
+          feedback(note, "审批被拒绝：" + error.message + "。当前账号已没有审批权限，请联系管理员恢复后刷新页面。", "bad");
+          if (shell && typeof shell.refreshIdentity === "function") {
+            shell.refreshIdentity("刚才的审批被拒绝：" + error.message + "。");
+          }
+        } else {
+          feedback(note, error.message, "bad");
+        }
       });
     }
 
@@ -325,7 +395,11 @@
         });
       }).catch(function (error) {
         if (error.status === 403) {
+          table.innerHTML = "";
           feedback(note, "当前账号没有审批权限（缺少 room:approve）。", "bad");
+          if (shell && typeof shell.refreshIdentity === "function") {
+            shell.refreshIdentity("待审列表读取被拒绝：" + error.message + "。");
+          }
         } else {
           feedback(note, "待审列表加载失败：" + error.message, "bad");
         }
@@ -338,10 +412,24 @@
 
   /* ---------- 按页面分发 ---------- */
 
-  document.addEventListener("DOMContentLoaded", function () {
-    var page = document.body.dataset.page;
-    if (page === "login") initLogin();
-    if (page === "apply") initApply();
-    if (page === "approve") initApprove();
-  });
+  var exported = {
+    formatTimeRange: formatTimeRange,
+    describe: describe
+  };
+  if (typeof window !== "undefined") window.M2Page = exported;
+  if (typeof module !== "undefined" && module.exports) module.exports = exported;
+  if (typeof document !== "undefined") {
+    document.addEventListener("DOMContentLoaded", function () {
+      var page = document.body.dataset.page;
+      if (page === "login") initLogin();
+      if (page !== "apply" && page !== "approve") return;
+      var shell = window.SiteShell;
+      if (!shell || typeof shell.whenAuthorized !== "function") return;
+      shell.whenAuthorized().then(function (identity) {
+        if (!identity) return;
+        if (page === "apply") initApply(shell);
+        if (page === "approve") initApprove(shell);
+      });
+    });
+  }
 })();

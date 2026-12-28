@@ -66,10 +66,10 @@
     else say("当前权限变更只影响后续请求。", "info");
   }
 
-  function loadRoles(preferredCode) {
+  function loadRoles(preferredCode, loadedMessage, keepCurrentMessage) {
     select.disabled = true;
     save.disabled = true;
-    say("正在读取角色权限…", "warn");
+    if (!keepCurrentMessage) say("正在读取角色权限…", "warn");
     request("GET", "/m2/auth/roles").then(function (payload) {
       if (!Array.isArray(payload.items) || !Array.isArray(payload.permissions)) {
         throw new Error("角色权限响应格式无效");
@@ -87,31 +87,40 @@
       var firstEditable = roles.find(function (role) { return role.code !== "admin"; });
       select.value = preferredCode || (firstEditable && firstEditable.code) || (roles[0] && roles[0].code) || "";
       renderPermissions();
-      say("角色权限已加载。", "ok");
+      say(loadedMessage || "角色权限已加载。", "ok");
     }).catch(function (error) {
       say("无法加载角色权限：" + error.message, "bad");
     });
   }
 
-  select.addEventListener("change", renderPermissions);
-  save.addEventListener("click", function () {
-    var role = selectedRole();
-    if (!role || role.code === "admin") return;
-    var permissionCodes = Array.prototype.filter.call(
-      list.querySelectorAll('input[type="checkbox"]'),
-      function (checkbox) { return checkbox.checked; }
-    ).map(function (checkbox) { return checkbox.value; });
-    save.disabled = true;
-    request("PUT", "/m2/auth/roles/" + encodeURIComponent(role.code) + "/permissions", {
-      permission_codes: permissionCodes
-    }).then(function (updated) {
-      say("权限已保存，后续请求立即按新映射校验。", "ok");
-      loadRoles(updated.code);
-    }).catch(function (error) {
-      say("保存失败：" + error.message, "bad");
-      save.disabled = false;
+  function initRolePermissionsPage() {
+    select.addEventListener("change", renderPermissions);
+    save.addEventListener("click", function () {
+      var role = selectedRole();
+      if (!role || role.code === "admin") return;
+      var permissionCodes = Array.prototype.filter.call(
+        list.querySelectorAll('input[type="checkbox"]'),
+        function (checkbox) { return checkbox.checked; }
+      ).map(function (checkbox) { return checkbox.value; });
+      save.disabled = true;
+      request("PUT", "/m2/auth/roles/" + encodeURIComponent(role.code) + "/permissions", {
+        permission_codes: permissionCodes
+      }).then(function (updated) {
+        var savedMessage = "权限已保存，后续请求立即按新映射校验。";
+        say(savedMessage, "ok");
+        loadRoles(updated.code, savedMessage, true);
+      }).catch(function (error) {
+        say("保存失败：" + error.message, "bad");
+        save.disabled = false;
+      });
     });
-  });
+    loadRoles();
+  }
 
-  loadRoles();
+  var siteShell = window.SiteShell;
+  if (siteShell && typeof siteShell.whenAuthorized === "function") {
+    siteShell.whenAuthorized().then(function (identity) {
+      if (identity) initRolePermissionsPage();
+    });
+  }
 })();

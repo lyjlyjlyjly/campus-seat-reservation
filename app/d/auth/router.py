@@ -1,13 +1,13 @@
 """认证接口：登录、退出、当前身份。挂在 /m2 下，三组共用同一会话。"""
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.common.config import PROJECT_ROOT
 from app.common.db import connect_database
 from app.d.auth import users
-from app.d.auth.errors import api_error
+from app.d.auth.errors import api_error, html_access_response, is_html_navigation
 from app.d.auth.dependencies import current_user
 from app.d.auth.password import verify_password
 from app.d.auth.session import (
@@ -160,7 +160,13 @@ def put_user_department(
 
 
 @router.get("/auth/roles/page", include_in_schema=False)
-def role_permissions_page(_user: SessionUser = Depends(admin_user)) -> FileResponse:
+def role_permissions_page(request: Request):
+    try:
+        admin_user(current_user(request))
+    except HTTPException as error:
+        if is_html_navigation(request):
+            return html_access_response(request, error.status_code)
+        raise
     return FileResponse(
         PROJECT_ROOT / "web" / "templates" / "m2-role-permissions.html",
         headers={"Cache-Control": "no-store"},
