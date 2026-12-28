@@ -6,7 +6,13 @@
   const label = (map, key) => Object.prototype.hasOwnProperty.call(map,key) ? map[key] : "未知";
   const validId = id => Number.isSafeInteger(id) && id > 0;
 
-  function mountAssigned(doc, fetcher) {
+  function whenAuthorized(siteShell, action) {
+    const shell = siteShell || (typeof window !== "undefined" ? window.SiteShell : null);
+    if (!shell || typeof shell.whenAuthorized !== "function") return Promise.resolve(false);
+    return Promise.resolve(shell.whenAuthorized()).then(identity => identity ? action() : false);
+  }
+
+  function mountAssigned(doc, fetcher, siteShell) {
     const get = id => doc.getElementById(id);
     const page=get("assigned-page"), message=get("assigned-message"), login=get("assigned-login");
     const status=get("assigned-status"), reload=get("reload-assigned"), content=get("assigned-content");
@@ -51,21 +57,22 @@
       content.append(list); sync();
     }
     async function load(keepMessage=false) {
-      if(loading || (pending && !keepMessage)) return;
+      if(loading || (pending && !keepMessage)) return false;
       loading=true; login.hidden=true; clearPrivate(); sync();
       if(!keepMessage) say("正在加载本人受理工单…");
       try {
         const url="/m3/work-orders/assigned"+(status.value ? `?status=${encodeURIComponent(status.value)}` : "");
         const response=await fetcher(url,{credentials:"same-origin",cache:"no-store"});
         const data=await response.json();
-        if(!response.ok) { error(response,data); return; }
+        if(!response.ok) { error(response,data); return false; }
         if(!Array.isArray(data?.items) || data.total!==data.items.length || !data.items.every(item=>
           validId(item.id) && typeof item.room_name==="string" && typeof item.can_start==="boolean" &&
           typeof item.can_complete==="boolean" &&
           ["ASSIGNED","IN_REPAIR","PENDING_ACCEPTANCE","DONE"].includes(item.status) && (!status.value || item.status===status.value))) throw new Error("Invalid list");
         items=data.items; render();
         if(!keepMessage) say(uncertain.size ? "本人受理工单已更新。" : "本人受理工单已加载。");
-      } catch(_) { clearPrivate(); say("无法加载工单，请检查网络后重新查询。","error"); }
+        return true;
+      } catch(_) { clearPrivate(); say("无法加载工单，请检查网络后重新查询。","error"); return false; }
       finally { loading=false; sync(); }
     }
     function unknown(id, action) {
@@ -79,9 +86,13 @@
         const response=await fetcher(`/m3/work-orders/${id}/start`,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});
         const data=await response.json();
         if(response.status===200 && data?.id===id && data.status==="IN_REPAIR" && typeof data.started_at==="string" && data.started_at===data.updated_at) {
-          items=items.map(item=>item.id===id ? {...item,status:data.status,started_at:data.started_at,updated_at:data.updated_at,can_start:false} : item)
-            .filter(item=>!status.value || item.status===status.value);
-          render(); say(`工单 #${id} 已开始维修，开始时间：${beijingTime(data.started_at)}`,"success");
+          const success=`工单 #${id} 已开始维修，开始时间：${beijingTime(data.started_at)}`;
+          say(success,"success");
+          const refreshed=await load(true);
+          if(!refreshed) {
+            const detail=message.textContent;
+            say(`维修已开始，列表刷新失败，请刷新工单。工单 #${id} 开始时间：${beijingTime(data.started_at)}。${detail ? `（${detail}）` : ""}`,"error");
+          }
         } else if(!response.ok && response.status<500 && typeof data?.error==="string" && typeof data.message==="string") {
           error(response,data);
           if(response.status===409) { say("工单状态已变化。","error"); await load(true); }
@@ -112,9 +123,11 @@
       } catch(_) { unknown(id,"提交完工"); }
       finally { pending=false; sync(); }
     }
-    reload.addEventListener("click",()=>load()); status.addEventListener("change",()=>load());
-    return {ready:load()};
+    function bindEvents() {
+      reload.addEventListener("click",()=>load()); status.addEventListener("change",()=>load());
+    }
+    return {ready:whenAuthorized(siteShell,()=>{bindEvents(); return load();})};
   }
   if(typeof module!=="undefined" && module.exports) module.exports={mountAssigned};
-  else mountAssigned(document,window.fetch.bind(window));
+  else mountAssigned(document,window.fetch.bind(window),window.SiteShell);
 })();

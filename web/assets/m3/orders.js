@@ -8,7 +8,13 @@
   const seatText = item => item.seat_label
     ? `座位 ${item.seat_label}${item.seat_location ? `（${item.seat_location}）` : ""}` : "";
 
-  function mountOrders(doc, fetcher) {
+  function whenAuthorized(siteShell, action) {
+    const shell = siteShell || (typeof window !== "undefined" ? window.SiteShell : null);
+    if (!shell || typeof shell.whenAuthorized !== "function") return Promise.resolve(false);
+    return Promise.resolve(shell.whenAuthorized()).then(identity => identity ? action() : false);
+  }
+
+  function mountOrders(doc, fetcher, siteShell) {
     const page = doc.getElementById("orders-page"), content = doc.getElementById("orders-content");
     const message = doc.getElementById("orders-message"), reload = doc.getElementById("reload-orders"), login = doc.getElementById("orders-login");
     let loading = false, acting = false, uncertain = false;
@@ -174,9 +180,13 @@
         page.setAttribute("aria-busy", "false");
       }
     }
-    reload.addEventListener("click", () => load());
-    return { ready: load() };
+    return {
+      ready: whenAuthorized(siteShell, () => {
+        reload.addEventListener("click", () => load());
+        return load();
+      })
+    };
   }
   if (typeof module !== "undefined" && module.exports) module.exports = { beijingTime, mountOrders };
-  else mountOrders(document, window.fetch.bind(window));
+  else mountOrders(document, window.fetch.bind(window), window.SiteShell);
 })();

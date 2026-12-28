@@ -18,21 +18,27 @@ const list=(items=[row()])=>response(200,{items,total:items.length});
 const success=()=>response(200,{id:41,status:'IN_REPAIR',started_at:'2026-11-18T16:00:00Z',updated_at:'2026-11-18T16:00:00Z'});
 const completionSuccess=()=>response(200,{id:41,status:'PENDING_ACCEPTANCE',completed_at:'2026-11-18T16:00:00Z',updated_at:'2026-11-18T16:00:00Z'});
 const nodes=node=>[node,...node.children.flatMap(nodes)];
+const authorized={whenAuthorized:()=>Promise.resolve({username:'test-repairer'})};
 function fixture(fetcher,login=false) {
   const e=Object.fromEntries(['assigned-page','assigned-message','assigned-login','assigned-status','reload-assigned','assigned-content'].map(id=>[id,new Element()]));
   e['assigned-page'].dataset.loginAvailable=String(login);
-  const app=mountAssigned({getElementById:id=>e[id],createElement:tag=>new Element(tag)},fetcher);
+  const app=mountAssigned({getElementById:id=>e[id],createElement:tag=>new Element(tag)},fetcher,authorized);
   return {e,app,reload:()=>e['reload-assigned'].listeners.click(),filter:()=>e['assigned-status'].listeners.change(),
     buttons:()=>nodes(e['assigned-content']).filter(n=>n.tag==='button'),text:()=>nodes(e['assigned-content']).map(n=>n.textContent||'').join('\n')};
 }
 
 test('loads safe text/Beijing time and posts exactly once with empty object, then shows summary',async()=>{
-  let finish,posts=0;
+  let finish,posts=0,gets=0;
   const f=fixture(async(url,opts)=>{
-    if(opts.method!=='POST') { assert.equal(url,'/m3/work-orders/assigned'); return list(); }
+    if(opts.method!=='POST') {
+      gets++;
+      assert.equal(url,'/m3/work-orders/assigned');
+      return gets===1 ? list() : list([row({status:'IN_REPAIR',started_at:'2026-11-18T16:00:00Z',can_start:false,can_complete:true})]);
+    }
     posts++; assert.equal(url,'/m3/work-orders/41/start'); assert.equal(opts.body,'{}'); assert.equal(opts.credentials,'same-origin');
     return new Promise(resolve=>{finish=resolve;});
   });
+  await Promise.resolve();
   assert.equal(f.e['reload-assigned'].disabled,true);
   await f.app.ready;
   assert.ok(f.text().includes(row().room_name));
@@ -42,9 +48,11 @@ test('loads safe text/Beijing time and posts exactly once with empty object, the
   const button=f.buttons()[0]; const sending=button.listeners.click(); await button.listeners.click();
   assert.equal(posts,1); assert.equal(button.disabled,true); assert.equal(f.e['assigned-status'].disabled,true);
   finish(success()); await sending;
-  assert.equal(f.buttons().length,0); assert.match(f.text(),/维修中/);
+  assert.equal(gets,2); assert.equal(posts,1);
+  assert.equal(f.buttons().length,1); assert.equal(f.buttons()[0].textContent,'提交完工 #41'); assert.match(f.text(),/维修中/);
   assert.match(f.text(),/开始：2026-11-19 00:00:00/);
   assert.equal(f.e['assigned-message'].dataset.kind,'success');
+  assert.match(f.e['assigned-message'].textContent,/已开始维修/);
   assert.equal(f.e['reload-assigned'].disabled,false);
 });
 
@@ -113,10 +121,12 @@ test('completion result unknown never auto retries and blocks the row',async()=>
 
 test('empty list/filter and successful start remove item from ASSIGNED view',async()=>{
   const urls=[];
+  let started=false,posts=0;
   const f=fixture(async(url,opts)=>{
     urls.push(url);
-    if(opts.method==='POST') return success();
+    if(opts.method==='POST') { started=true; posts++; return success(); }
     if(url.endsWith('IN_REPAIR')) return list([]);
+    if(started && url.endsWith('status=ASSIGNED')) return list([]);
     return list();
   });
   await f.app.ready;
@@ -127,6 +137,140 @@ test('empty list/filter and successful start remove item from ASSIGNED view',asy
   assert.match(f.text(),/暂无本人受理工单/);
   assert.ok(urls.includes('/m3/work-orders/assigned?status=ASSIGNED'));
   assert.ok(urls.includes('/m3/work-orders/assigned?status=IN_REPAIR'));
+  assert.equal(posts,1);
+  assert.equal(urls[urls.length-1],'/m3/work-orders/assigned?status=ASSIGNED');
+});
+
+test('successful start reloads all records and only server-granted in-repair rows offer completion',async()=>{
+  let gets=0,posts=0;
+  const rows=[
+    row({id:41,status:'ASSIGNED',can_start:true,can_complete:false}),
+    row({id:42,status:'IN_REPAIR',can_start:false,can_complete:false,started_at:'2026-11-18T16:00:00Z'}),
+    row({id:43,status:'PENDING_ACCEPTANCE',can_start:false,can_complete:false,completed_at:'2026-11-18T17:00:00Z'}),
+    row({id:44,status:'DONE',can_start:false,can_complete:false,completed_at:'2026-11-18T18:00:00Z'}),
+  ];
+  const f=fixture(async(url,opts)=>{
+    if(opts.method==='POST') { posts++; assert.equal(url,'/m3/work-orders/41/start'); return success(); }
+    gets++;
+    assert.equal(url,'/m3/work-orders/assigned');
+    return gets===1 ? list(rows) : list(rows.map(item=>item.id===41?{...item,status:'IN_REPAIR',started_at:'2026-11-18T16:00:00Z',updated_at:'2026-11-18T16:00:00Z',can_start:false,can_complete:true}:item));
+  });
+  await f.app.ready;
+  assert.equal(f.buttons().length,1);
+  await f.buttons()[0].listeners.click();
+  assert.equal(posts,1); assert.equal(gets,2);
+  const buttons=f.buttons();
+  assert.equal(buttons.length,1);
+  assert.equal(buttons[0].textContent,'提交完工 #41');
+  assert.match(f.text(),/#42 · [^\n]*\n[^\n]*维修中/);
+  assert.doesNotMatch(f.text(),/提交完工 #42/);
+  assert.match(f.text(),/提交完工 #41/);
+  assert.match(f.text(),/待验收/);
+  assert.match(f.text(),/已完成/);
+  assert.match(f.e['assigned-message'].textContent,/维修已开始|已开始维修/);
+});
+
+test('successful start keeps the current filter and removes the row from ASSIGNED view after reload',async()=>{
+  let gets=0,posts=0,started=false;
+  const f=fixture(async(url,opts)=>{
+    if(opts.method==='POST') { posts++; started=true; return success(); }
+    gets++;
+    if(gets===1) { assert.equal(url,'/m3/work-orders/assigned'); return list(); }
+    assert.equal(url,'/m3/work-orders/assigned?status=ASSIGNED');
+    return started ? list([]) : list();
+  });
+  await f.app.ready;
+  f.e['assigned-status'].value='ASSIGNED';
+  await f.filter();
+  assert.equal(gets,2);
+  await f.buttons()[0].listeners.click();
+  assert.equal(posts,1); assert.equal(gets,3);
+  assert.equal(f.buttons().length,0);
+  assert.match(f.text(),/暂无本人受理工单/);
+  assert.match(f.e['assigned-message'].textContent,/已开始维修/);
+  assert.equal(f.e['assigned-message'].dataset.kind,'success');
+});
+
+test('start readback failure keeps the confirmed write and offers a manual refresh',async()=>{
+  for(const mode of ['network','server','invalid']){
+    let gets=0,posts=0;
+    const updated=()=>list([row({status:'IN_REPAIR',started_at:'2026-11-18T16:00:00Z',can_start:false,can_complete:true})]);
+    const f=fixture(async(url,opts)=>{
+      if(opts.method==='POST') { posts++; return success(); }
+      gets++;
+      if(gets===1) return list();
+      if(mode==='network') throw new Error('offline');
+      if(mode==='server') return response(500,{error:'internal_error',message:'服务错误'});
+      return response(200,{items:[{id:41}],total:1});
+    });
+    await f.app.ready;
+    await f.buttons()[0].listeners.click();
+    assert.equal(posts,1); assert.equal(gets,2);
+    assert.equal(f.e['assigned-message'].dataset.kind,'error');
+    assert.match(f.e['assigned-message'].textContent,/维修已开始，列表刷新失败，请刷新工单/);
+    assert.match(f.e['assigned-message'].textContent,/工单 #41/);
+    assert.equal(f.buttons().length,0);
+    assert.equal(f.e['reload-assigned'].disabled,false);
+    assert.equal(f.e['assigned-status'].disabled,false);
+    assert.equal(f.e['assigned-content'].children.length,0);
+  }
+});
+
+test('start readback failure can be recovered by manual reload without another POST',async()=>{
+  let gets=0,posts=0,failed=false;
+  const updated=list([row({status:'IN_REPAIR',started_at:'2026-11-18T16:00:00Z',can_start:false,can_complete:true})]);
+  const f=fixture(async(url,opts)=>{
+    if(opts.method==='POST') { posts++; return success(); }
+    gets++;
+    if(gets===1) return list();
+    if(!failed) { failed=true; throw new Error('offline'); }
+    return updated;
+  });
+  await f.app.ready;
+  await f.buttons()[0].listeners.click();
+  assert.equal(posts,1); assert.match(f.e['assigned-message'].textContent,/列表刷新失败/);
+  await f.reload();
+  assert.equal(posts,1);
+  assert.equal(f.buttons().length,1);
+  assert.equal(f.buttons()[0].textContent,'提交完工 #41');
+  assert.equal(f.e['assigned-message'].textContent,'本人受理工单已加载。');
+});
+
+test('start and following completion ignore duplicate clicks while each request is pending',async()=>{
+  let startFinish,completeFinish,startPosts=0,completePosts=0,gets=0;
+  const f=fixture(async(url,opts)=>{
+    if(opts.method==='POST' && url.endsWith('/start')) {
+      startPosts++;
+      return new Promise(resolve=>{startFinish=resolve;});
+    }
+    if(opts.method==='POST' && url.endsWith('/complete')) {
+      completePosts++;
+      return new Promise(resolve=>{completeFinish=resolve;});
+    }
+    gets++;
+    if(gets===1) return list();
+    if(completePosts===0) return list([row({status:'IN_REPAIR',started_at:'2026-11-18T16:00:00Z',can_start:false,can_complete:true})]);
+    return list([row({status:'PENDING_ACCEPTANCE',started_at:'2026-11-18T16:00:00Z',completed_at:'2026-11-18T17:00:00Z',can_start:false,can_complete:false})]);
+  });
+  await f.app.ready;
+  const startButton=f.buttons()[0];
+  const starting=startButton.listeners.click();
+  await startButton.listeners.click();
+  await startButton.listeners.click();
+  assert.equal(startPosts,1);
+  startFinish(success());
+  await starting;
+  assert.equal(gets,2);
+  assert.equal(f.buttons().length,1);
+  const completeButton=f.buttons()[0];
+  const completing=completeButton.listeners.click();
+  await completeButton.listeners.click();
+  await completeButton.listeners.click();
+  assert.equal(completePosts,1); assert.equal(startPosts,1);
+  completeFinish(completionSuccess());
+  await completing;
+  assert.equal(f.buttons().length,0);
+  assert.match(f.text(),/待验收/);
 });
 
 test('401/403/503 clear old private content and show login only when real login is installed',async()=>{

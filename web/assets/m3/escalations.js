@@ -6,7 +6,13 @@
   const label = (map, value) => Object.prototype.hasOwnProperty.call(map, value) ? map[value] : "未知";
   const validId = value => Number.isSafeInteger(value) && value > 0;
 
-  function mountEscalations(doc, fetcher) {
+  function whenAuthorized(siteShell, action) {
+    const shell = siteShell || (typeof window !== "undefined" ? window.SiteShell : null);
+    if (!shell || typeof shell.whenAuthorized !== "function") return Promise.resolve(false);
+    return Promise.resolve(shell.whenAuthorized()).then(identity => identity ? action() : false);
+  }
+
+  function mountEscalations(doc, fetcher, siteShell) {
     const get = id => doc.getElementById(id);
     const page = get("escalations-page"), message = get("escalations-message");
     const login = get("escalations-login"), stage = get("escalations-stage");
@@ -72,13 +78,15 @@
         say("网络暂不可用。", "error");
       } finally { loading = false; sync(); }
     }
-    reload.addEventListener("click", () => load());
-    more.addEventListener("click", () => load({append: true}));
-    stage.addEventListener("change", () => load());
-    const ready = load();
+    const ready = whenAuthorized(siteShell, () => {
+      reload.addEventListener("click", () => load());
+      more.addEventListener("click", () => load({append: true}));
+      stage.addEventListener("change", () => load());
+      return load();
+    });
     return {ready, load, get items() { return items; }};
   }
 
   if (typeof module !== "undefined" && module.exports) module.exports = {mountEscalations};
-  else document.addEventListener("DOMContentLoaded", () => mountEscalations(document, window.fetch.bind(window)));
+  else document.addEventListener("DOMContentLoaded", () => mountEscalations(document, window.fetch.bind(window), window.SiteShell));
 })();
