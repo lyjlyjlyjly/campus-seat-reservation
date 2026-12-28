@@ -58,6 +58,43 @@ def test_stylesheet_is_served(client: TestClient):
     assert "@media" in response.text
 
 
+def test_business_pages_hide_operations_until_identity_is_confirmed(client: TestClient):
+    business_pages = (
+        "/", "/m1/booking", "/m1/operations", "/m1/repair",
+        "/m2/apply", "/m2/approve",
+        "/m3/report", "/m3/my-orders", "/m3/dispatch", "/m3/assigned",
+        "/m3/escalations", "/m3/orders/41",
+    )
+    for path in business_pages:
+        response = client.get(path)
+        assert response.status_code == 200, path
+        assert 'data-site-auth="pending"' in response.text, path
+        assert 'data-auth-gate' in response.text, path
+        assert "正在确认登录状态" in response.text, path
+        assert '/assets/site-shell.js' in response.text, path
+        assert '/assets/site-shell.css' in response.text, path
+
+    login = client.get("/m2/login")
+    assert login.status_code == 200
+    assert 'data-site-auth="public"' in login.text
+    assert "data-auth-gate" not in login.text
+    assert 'name="username"' in login.text and 'name="password"' in login.text
+    css = client.get("/assets/site-shell.css").text
+    assert 'html[data-site-auth="pending"] body > :not([data-auth-gate])' in css
+    assert 'html[data-site-auth="forbidden"] body > :not([data-auth-gate])' in css
+
+
+def test_homepage_and_operations_use_actual_permission_codes_for_entries(client: TestClient):
+    homepage = client.get("/").text
+    assert 'data-requires-permission="repair:read_assigned"' in homepage
+    assert 'data-requires-permission="repair:start"' not in homepage
+    assert 'data-requires-any="repair:report repair:read_own repair:assign repair:read_assigned"' in homepage
+    operations = client.get("/m1/operations").text
+    assert 'data-requires-permission="m1:manage_opening_hours" hidden' in operations
+    apply_page = client.get("/m2/apply").text
+    assert "提交已禁用" in apply_page
+
+
 def test_health_reports_initialized_database_and_actual_schema_version(
     client: TestClient, settings: Settings, empty_migrations: Path
 ):
