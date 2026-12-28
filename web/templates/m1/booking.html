@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-site-auth="pending">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,10 +12,11 @@
   <script defer src="/assets/m1/booking.js"></script>
 </head>
 <body>
+  <div data-auth-gate class="site-auth-gate" role="status">正在确认登录状态…</div>
   <main class="page">
     <div data-site-shell></div>
     <h1>自习座位预约</h1>
-    <p class="m1-context-link">预约时发现设施故障？<a id="repair-link" href="/m1/repair">提交报修</a></p>
+    <p class="m1-context-link" data-requires-permission="repair:report" hidden>预约时发现设施故障？<a id="repair-link" href="/m1/repair">提交报修</a></p>
 
     <section class="module">
       <h2>查找与选座</h2>

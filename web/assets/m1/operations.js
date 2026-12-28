@@ -4,15 +4,11 @@ const form = document.getElementById("operations-form");
 const statusLine = document.getElementById("operations-status");
 const result = document.getElementById("operations-result");
 const beijingDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
+const operationButtons = [...form.querySelectorAll("button")];
 let shownCodeDate = null;
+let currentIdentity = null;
 
-setInterval(() => {
-  if (!result.hidden && shownCodeDate && shownCodeDate !== beijingDate.format(new Date())) {
-    result.hidden = true;
-    result.replaceChildren();
-    statusLine.textContent = "已跨日，请重新获取今日签到码。";
-  }
-}, 1000);
+operationButtons.forEach(button => { button.disabled = true; });
 
 function extractErrorMessage(payload, fallback, status) {
   if (payload && typeof payload === "object") {
@@ -57,11 +53,20 @@ function showResult(lines) {
   result.hidden = false;
 }
 
-form.addEventListener("change", () => { result.hidden = true; });
-form.addEventListener("submit", async event => {
+function hasPermission(code) {
+  return Boolean(currentIdentity && Array.isArray(currentIdentity.permissions)
+    && currentIdentity.permissions.includes(code));
+}
+
+async function onFormSubmit(event) {
   event.preventDefault();
   if ([...form.querySelectorAll("button")].some(button => button.disabled)) return;
   const action = event.submitter.value;
+  const isOpeningHoursAction = ["opening-hours", "save-hours", "clear-hours"].includes(action);
+  if (isOpeningHoursAction && !hasPermission("m1:manage_opening_hours")) {
+    statusLine.textContent = "当前账号没有开放时段管理权限（缺少 m1:manage_opening_hours）。";
+    return;
+  }
   const room = form.elements.room.value;
   const day = form.elements.date.value;
   const weekday = form.elements.weekday.value;
@@ -133,22 +138,15 @@ form.addEventListener("submit", async event => {
   } finally {
     buttons.forEach(button => { button.disabled = false; });
   }
-});
+}
 
-async function loadManagedRooms() {
-  const identityResponse = await fetch("/m2/auth/me", { credentials: "same-origin", cache: "no-store" });
-  const identity = await identityResponse.json().catch(() => ({}));
-  if (!identityResponse.ok) {
-    const error = new Error(extractErrorMessage(identity, "账号状态查询失败。", identityResponse.status));
-    error.status = identityResponse.status;
-    throw error;
-  }
-  if (!Array.isArray(identity.permissions) || !identity.permissions.includes("m1:operate")) {
+async function loadManagedRooms(identity) {
+  const permissions = Array.isArray(identity.permissions) ? identity.permissions : [];
+  if (!permissions.includes("m1:operate")) {
     const error = new Error("当前账号没有自习室运营权限，请切换账号。");
     error.status = 403;
     throw error;
   }
-
   const roomsResponse = await fetch("/d/spaces/rooms?include_inactive=false", {
     credentials: "same-origin", cache: "no-store",
   });
@@ -161,11 +159,32 @@ async function loadManagedRooms() {
   return payload.items;
 }
 
-const operationButtons = [...form.querySelectorAll("button")];
-operationButtons.forEach(button => { button.disabled = true; });
-statusLine.textContent = "正在加载可管理教室…";
-loadManagedRooms().then(rooms => {
-  for (const room of rooms) form.elements.room.add(new Option(room.name, room.id));
-  statusLine.textContent = rooms.length ? "" : "暂无启用的教室。";
-  if (rooms.length) operationButtons.forEach(button => { button.disabled = false; });
-}).catch(error => { renderStatus(statusLine, error.message, error.status === 401); });
+function initOperationsPage(identity) {
+  currentIdentity = identity;
+  const hoursFieldset = typeof form.querySelector === "function" ? form.querySelector("fieldset") : null;
+  if (hoursFieldset) hoursFieldset.hidden = !hasPermission("m1:manage_opening_hours");
+  form.addEventListener("change", () => { result.hidden = true; });
+  form.addEventListener("submit", onFormSubmit);
+  setInterval(() => {
+    if (!result.hidden && shownCodeDate && shownCodeDate !== beijingDate.format(new Date())) {
+      result.hidden = true;
+      result.replaceChildren();
+      statusLine.textContent = "已跨日，请重新获取今日签到码。";
+    }
+  }, 1000);
+  statusLine.textContent = "正在加载可管理教室…";
+  loadManagedRooms(identity).then(rooms => {
+    for (const room of rooms) form.elements.room.add(new Option(room.name, room.id));
+    statusLine.textContent = rooms.length ? "" : "暂无启用的教室。";
+    if (rooms.length) operationButtons.forEach(button => { button.disabled = false; });
+  }).catch(error => { renderStatus(statusLine, error.message, error.status === 401); });
+}
+
+const siteShell = typeof window !== "undefined" ? window.SiteShell : null;
+if (siteShell && typeof siteShell.whenAuthorized === "function") {
+  siteShell.whenAuthorized().then(identity => {
+    if (identity) initOperationsPage(identity);
+  });
+} else {
+  statusLine.textContent = "正在确认登录状态…";
+}

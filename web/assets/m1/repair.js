@@ -38,7 +38,7 @@ function unknownResult() {
   status.textContent = "提交状态暂未确认。";
 }
 
-form.addEventListener("submit", async event => {
+async function submitRepair(event) {
   event.preventDefault();
   if (fields.disabled) return;
   const description = form.elements.description.value.trim();
@@ -76,7 +76,17 @@ form.addEventListener("submit", async event => {
   } catch (_) {
     unknownResult();
   }
-});
+}
 
-reload.addEventListener("click", loadRooms);
-loadRooms();
+function initRepairPage() {
+  form.addEventListener("submit", submitRepair);
+  reload.addEventListener("click", loadRooms);
+  loadRooms();
+}
+
+const siteShell = typeof window !== "undefined" ? window.SiteShell : null;
+if (siteShell && typeof siteShell.whenAuthorized === "function") {
+  siteShell.whenAuthorized().then(identity => {
+    if (identity) initRepairPage();
+  });
+}
