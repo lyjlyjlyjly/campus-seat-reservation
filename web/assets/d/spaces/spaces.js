@@ -212,40 +212,47 @@
     }
   }
 
-  document.querySelectorAll(".resource-button").forEach(button => {
-    button.addEventListener("click", () => {
-      document.querySelectorAll(".resource-button").forEach(item => item.classList.remove("is-active"));
-      button.classList.add("is-active");
-      resource = button.dataset.resource;
-      form.hidden = true;
-      showMessage("");
-      load();
+  function initSpacesPage() {
+    document.querySelectorAll(".resource-button").forEach(button => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".resource-button").forEach(item => item.classList.remove("is-active"));
+        button.classList.add("is-active");
+        resource = button.dataset.resource;
+        form.hidden = true;
+        showMessage("");
+        load();
+      });
     });
-  });
 
-  document.querySelector("#new-record").addEventListener("click", () => {
-    openForm().catch(error => showMessage(error.message, true));
-  });
-  document.querySelector("#cancel-edit").addEventListener("click", () => { form.hidden = true; });
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    const values = {};
-    for (const control of formFields.querySelectorAll("input, select")) {
-      if (control.disabled) continue;
-      if (control.type === "checkbox") values[control.name] = control.checked;
-      else if (["department_code", "building_id"].includes(control.name) && control.value === "") values[control.name] = null;
-      else if (["building_id", "room_id"].includes(control.name)) values[control.name] = Number(control.value);
-      else values[control.name] = control.type === "number" ? Number(control.value) : control.value;
-    }
-    const id = editing ? (editing.id ?? editing.code) : null;
-    const path = editing ? `/${resource}/${encodeURIComponent(id)}` : `/${resource}`;
-    try {
-      await request(path, { method: editing ? "PUT" : "POST", body: JSON.stringify(values) });
-      showMessage(`${configs[resource].title}已保存`);
-      form.hidden = true;
-      await load();
-    } catch (error) { showMessage(error.message, true); }
-  });
+    document.querySelector("#new-record").addEventListener("click", () => {
+      openForm().catch(error => showMessage(error.message, true));
+    });
+    document.querySelector("#cancel-edit").addEventListener("click", () => { form.hidden = true; });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const values = {};
+      for (const control of formFields.querySelectorAll("input, select")) {
+        if (control.disabled) continue;
+        if (control.type === "checkbox") values[control.name] = control.checked;
+        else if (["department_code", "building_id"].includes(control.name) && control.value === "") values[control.name] = null;
+        else if (["building_id", "room_id"].includes(control.name)) values[control.name] = Number(control.value);
+        else values[control.name] = control.type === "number" ? Number(control.value) : control.value;
+      }
+      const id = editing ? (editing.id ?? editing.code) : null;
+      const path = editing ? `/${resource}/${encodeURIComponent(id)}` : `/${resource}`;
+      try {
+        await request(path, { method: editing ? "PUT" : "POST", body: JSON.stringify(values) });
+        showMessage(`${configs[resource].title}已保存`);
+        form.hidden = true;
+        await load();
+      } catch (error) { showMessage(error.message, true); }
+    });
 
-  load();
+    load();
+  }
+
+  const siteShell = window.SiteShell;
+  if (siteShell && typeof siteShell.whenAuthorized === "function") {
+    siteShell.whenAuthorized().then(identity => { if (identity) initSpacesPage(); });
+  }
 })();

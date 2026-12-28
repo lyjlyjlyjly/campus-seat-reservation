@@ -15,7 +15,8 @@ function fixture(fetcher, {mode = 'list', login = false} = {}) {
   const ids = ['orders-page', 'orders-content', 'orders-message', 'reload-orders', 'orders-login'];
   const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
   elements['orders-page'].dataset = {mode, orderId: '41', loginAvailable: String(login)};
-  const page = mountOrders({getElementById: id => elements[id], createElement: tag => new Element(tag)}, fetcher);
+  const page = mountOrders({getElementById: id => elements[id], createElement: tag => new Element(tag)}, fetcher,
+    {whenAuthorized: () => Promise.resolve({username: 'test-viewer'})});
   return {elements, page, reload: () => elements['reload-orders'].listeners.click()};
 }
 const response = (status, body) => ({status, ok: status >= 200 && status < 300, json: async () => body});
@@ -64,6 +65,7 @@ test('pending list disables reload, success renders safe text and exact order li
     assert.deepEqual(options, {credentials: 'same-origin', cache: 'no-store'});
     return new Promise(done => { resolve = done; });
   });
+  await Promise.resolve();
   assert.equal(f.elements['reload-orders'].disabled, true);
   assert.equal(f.elements['orders-page']['aria-busy'], 'true');
   assert.match(f.elements['orders-message'].textContent, /正在加载/);

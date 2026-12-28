@@ -6,7 +6,13 @@
   const label = (map, key) => Object.prototype.hasOwnProperty.call(map, key) ? map[key] : "未知";
   const validId = value => Number.isSafeInteger(value) && value > 0;
 
-  function mountDispatch(doc, fetcher) {
+  function whenAuthorized(siteShell, action) {
+    const shell = siteShell || (typeof window !== "undefined" ? window.SiteShell : null);
+    if (!shell || typeof shell.whenAuthorized !== "function") return Promise.resolve(false);
+    return Promise.resolve(shell.whenAuthorized()).then(identity => identity ? action() : false);
+  }
+
+  function mountDispatch(doc, fetcher, siteShell) {
     const byId = id => doc.getElementById(id);
     const page = byId("dispatch-page"), message = byId("dispatch-message"), login = byId("dispatch-login");
     const status = byId("dispatch-status"), reload = byId("reload-dispatch"), content = byId("dispatch-content");
@@ -154,12 +160,16 @@
       } catch (_) { unknownResult(orderId, reassigning); }
       finally { pending = false; sync(); }
     }
-    reload.addEventListener("click", () => load());
-    status.addEventListener("change", () => load());
-    order.addEventListener("change", renderTargetOptions);
-    form.addEventListener("submit", send);
-    return {ready: load()};
+    return {
+      ready: whenAuthorized(siteShell, () => {
+        reload.addEventListener("click", () => load());
+        status.addEventListener("change", () => load());
+        order.addEventListener("change", renderTargetOptions);
+        form.addEventListener("submit", send);
+        return load();
+      })
+    };
   }
   if (typeof module !== "undefined" && module.exports) module.exports = {mountDispatch};
-  else mountDispatch(document, window.fetch.bind(window));
+  else mountDispatch(document, window.fetch.bind(window), window.SiteShell);
 })();

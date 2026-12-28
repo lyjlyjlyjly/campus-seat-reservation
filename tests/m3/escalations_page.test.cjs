@@ -23,7 +23,7 @@ function fixture(fetcher) {
   elements['escalations-page'].dataset = {loginAvailable: 'true'};
   const page = mountEscalations({
     getElementById: id => elements[id], createElement: tag => new Element(tag),
-  }, fetcher);
+  }, fetcher, {whenAuthorized: () => Promise.resolve({username: 'test-dispatcher'})});
   return {elements, page};
 }
 const descendants = node => [node, ...node.children.flatMap(descendants)];

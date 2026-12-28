@@ -21,7 +21,8 @@ function fixture(fetcher,login=false) {
   const ids=['dispatch-page','dispatch-message','dispatch-login','dispatch-status','reload-dispatch','dispatch-content','assignment-form','assignment-fields','assignment-legend','dispatch-order-label','submit-assignment','dispatch-order','assigned-to','assignment-detail','queue-message','repairers-message'];
   const e=Object.fromEntries(ids.map(id=>[id,new Element()]));
   e['dispatch-page'].dataset.loginAvailable=String(login); e['dispatch-status'].value='REPORTED';
-  const page=mountDispatch({getElementById:id=>e[id],createElement:tag=>new Element(tag)},fetcher);
+  const page=mountDispatch({getElementById:id=>e[id],createElement:tag=>new Element(tag)},fetcher,
+    {whenAuthorized:()=>Promise.resolve({username:'test-dispatcher'})});
   return {e,page,select:(targetId=4)=>{e['dispatch-order'].value='41';e['dispatch-order'].listeners.change();e['assigned-to'].value=String(targetId);},submit:()=>e['assignment-form'].listeners.submit({preventDefault(){}}),reload:()=>e['reload-dispatch'].listeners.click(),filter:()=>e['dispatch-status'].listeners.change()};
 }
 
@@ -36,6 +37,7 @@ test('loading and pending submit disable repeats, success refreshes queue and li
     assert.equal(options.credentials,'same-origin');
     return new Promise(resolve=>{resolvePost=resolve;});
   });
+  await Promise.resolve();
   assert.equal(f.e['submit-assignment'].disabled,true);
   assert.match(f.e['dispatch-message'].textContent,/正在加载/);
   await f.page.ready;
